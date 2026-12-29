@@ -41,7 +41,7 @@ class Contas:
     def __init__(self):
         self._trava = threading.Lock()
         self._cache = {}
-        self._cache_em = 0.0
+        self._cache_em = float("-inf")   # nunca lida (o relógio começa em 0 quando o Windows liga)
 
     def _rclone(self, *args, timeout=60) -> str:
         exe = ferramentas.localizar("rclone")

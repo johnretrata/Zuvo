@@ -221,3 +221,10 @@ def test_onedrive_conectado_sem_drive(monkeypatch):
     del conf["onedrive"]["drive_id"]
     c.conectar(links.ONEDRIVE)
     assert conf["onedrive"]["drive_id"] == "D1"
+
+
+def test_conta_aparece_logo_depois_de_ligar_o_pc(monkeypatch):
+    monkeypatch.setattr(nuvens.time, "monotonic", lambda: 5.0)
+    c = nuvens.Contas()
+    monkeypatch.setattr(c, "_rclone", lambda *a, **k: '{"gdrive": {"type": "drive", "token": "x"}}')
+    assert c.conectada(links.DRIVE)

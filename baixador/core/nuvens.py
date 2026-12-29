@@ -256,6 +256,21 @@ def _onedrive(link, dados):
         base, cab = _onedrive_acesso(dados["via"])
         yield _onedrive_fonte(rede.pedir_json(f"{base}/drives/{dados['drive']}/items/{dados['item']}", cab))
         return
+    if alvo := links.ler_onedrive(link):   # endereço copiado da barra do navegador: não carrega a permissão do link
+        if not contas.conectada(links.ONEDRIVE):
+            raise ErroDownload("Este é o endereço da página, não o link de compartilhamento. No OneDrive, use Compartilhar > "
+                               "Copiar link e cole aqui, ou conecte a sua conta em Nuvens.")
+        cab = contas.cabecalho(links.ONEDRIVE)
+        try:
+            item = rede.pedir_json(f"{GRAPH}/drives/{alvo['drive']}/{alvo['caminho']}", cab)
+        except HTTPError as e:
+            e.close()
+            raise ErroDownload(f"A sua conta não conseguiu abrir este endereço (erro {e.code}). No OneDrive, use Compartilhar > "
+                               "Copiar link e cole aqui.") from None
+        if "folder" in item:
+            raise Expandir(_onedrive_pasta(GRAPH, cab, item, "conta", link))
+        yield _onedrive_fonte(item)
+        return
     codigo = "u!" + base64.urlsafe_b64encode(link.encode()).decode().rstrip("=")
     comercial = (urlsplit(link).hostname or "").endswith("sharepoint.com")
     vias = ([] if comercial else ["publico"]) + (["conta"] if contas.conectada(links.ONEDRIVE) else [])

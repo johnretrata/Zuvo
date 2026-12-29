@@ -1,7 +1,7 @@
 """Reconhece links e decide qual motor baixa cada um. Sem interface."""
 
 import re
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 DIRETO, VIDEO, DRIVE, ONEDRIVE, DROPBOX, TORRENT = "direto", "video", "drive", "onedrive", "dropbox", "torrent"
 
@@ -121,4 +121,21 @@ def ler_drive(link: str) -> dict | None:
         return {"id": m[1], "pasta": False, "google": "", "chave": chave}
     if re.fullmatch(r"[\w-]{10,}", q.get("id", [""])[0]):
         return {"id": q["id"][0], "pasta": "folderview" in partes.path, "google": "", "chave": chave}
+    return None
+
+
+def ler_onedrive(link: str) -> dict | None:
+    """Endereço da página do OneDrive pessoal (?id=/personal/<dono>/Documents/... ou ?id=<dono>!123), ou None."""
+    try:
+        q = parse_qs(urlsplit(link).query)
+    except ValueError:
+        return None
+    if not _dominio(_host(link), "onedrive.live.com") or "authkey" in q:
+        return None
+    alvo = q.get("id", q.get("resid", [""]))[0]
+    if m := re.fullmatch(r"/personal/([0-9a-fA-F]{8,16})/Documents(/.*)?", alvo):
+        caminho = (m[2] or "").strip("/")
+        return {"drive": m[1], "caminho": f"root:/{quote(caminho)}" if caminho else "root"}
+    if m := re.fullmatch(r"([0-9a-fA-F]{8,16})!(\w+)", alvo):
+        return {"drive": m[1], "caminho": f"items/{alvo}"}
     return None

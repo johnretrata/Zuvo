@@ -123,3 +123,24 @@ def test_dropbox(api):
 def test_token_vencendo():
     assert nuvens._vence_logo("2020-01-01T00:00:00.123456789-03:00") and nuvens._vence_logo("2020-01-01T00:00:00Z")
     assert not nuvens._vence_logo("2999-01-01T00:00:00Z") and not nuvens._vence_logo("0001-01-01T00:00:00Z")
+
+
+def test_onedrive_endereco_da_pagina(api):
+    link = ("https://onedrive.live.com/shared?id=%2Fpersonal%2F0123456789abcdef%2FDocuments%2FUtil%2F%40Minha%2DPasta%2FM%C3%BAsicas"
+            "&listurl=%2Fpersonal%2F0123456789abcdef%2FDocuments&ithint=folder&e=x&ga=1")
+    assert links.classificar(link) == links.ONEDRIVE
+    with pytest.raises(ErroDownload, match="Copiar link"):
+        pegar(links.ONEDRIVE, link)
+    api.conectadas = {links.ONEDRIVE}
+    api.respostas = {"/root:/Util/%40Minha-Pasta/M%C3%BAsicas": {
+        "folder": {}, "id": "R", "name": "Músicas", "parentReference": {"driveId": "D"}},
+        "/items/R/children": {"value": [{"id": "A", "name": "a.mp3", "file": {}}]}}
+    with pytest.raises(Expandir) as e:
+        pegar(links.ONEDRIVE, link)
+    assert api.pedidos[0][0].startswith("https://graph.microsoft.com/v1.0/drives/0123456789abcdef/root:/")
+    assert e.value.filhos[0]["subpasta"] == "Músicas"
+    api.respostas = {}
+    with pytest.raises(ErroDownload, match="404"):
+        pegar(links.ONEDRIVE, link)
+    assert links.ler_onedrive("https://onedrive.live.com/?id=ABCDEF12345%21678&cid=ABCDEF12345")["caminho"] == "items/ABCDEF12345!678"
+    assert links.ler_onedrive("https://onedrive.live.com/?authkey=x&id=ABCDEF12345%21678") is None

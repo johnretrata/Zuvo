@@ -1,0 +1,20 @@
+build/
+versoes/
+.venv/
+python/
+__pycache__/
+.pytest_cache/
+
+# criados pelo app no modo portátil
+/ferramentas/
+/tema/
+/gopeed/
+/Downloads/
+config.json
+config.tmp
+dados.db*
+
+# nunca enviar logins
+*.conf
+*.token
+.env

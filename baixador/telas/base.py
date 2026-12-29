@@ -132,7 +132,7 @@ class AvisoFerramentas(QFrame):
         self.nomes = [n for n in nomes if not ferramentas.localizar(n)]
         self.setVisible(bool(self.nomes))
         if self.nomes:
-            lista = ", ".join(f"<b>{n}</b> ({ferramentas.PARA_QUE[n]}, ~{ferramentas.ORIGENS[n][2]})" for n in self.nomes)
+            lista = ", ".join(f"<b>{n}</b> ({tr(ferramentas.PARA_QUE[n])}, ~{ferramentas.ORIGENS[n][2]})" for n in self.nomes)
             self.txt.setText(tr("Falta baixar: {lista}. Só na primeira vez, e nada é instalado no Windows.", lista=lista))
 
     def _baixar(self):

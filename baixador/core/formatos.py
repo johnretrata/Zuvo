@@ -2,6 +2,11 @@
 
 import re
 
+from .idioma import IDIOMA, tr
+
+
+_DECIMAL = "." if IDIOMA == "en" else ","
+
 
 def tamanho(n) -> str:
     if n is None:
@@ -9,13 +14,13 @@ def tamanho(n) -> str:
     n = float(n)
     for un in ("B", "KB", "MB", "GB"):
         if n < 1024:
-            return f"{n:.0f} {un}" if un == "B" else f"{n:.1f} {un}".replace(".", ",")
+            return f"{n:.0f} {un}" if un == "B" else f"{n:.1f} {un}".replace(".", _DECIMAL)
         n /= 1024
-    return f"{n:.1f} TB".replace(".", ",")
+    return f"{n:.1f} TB".replace(".", _DECIMAL)
 
 
 def texto_tamanho(feito, total) -> str:
-    return f"{tamanho(feito)} de {tamanho(total)}" if total else tamanho(feito)
+    return tr("{a} de {b}", a=tamanho(feito), b=tamanho(total)) if total else tamanho(feito)
 
 
 def velocidade(bps) -> str:

@@ -16,6 +16,7 @@ from urllib.parse import unquote, urlsplit
 
 from . import rede
 from .formatos import nome_seguro, tamanho
+from .idioma import tr
 from .tarefa import ErroDownload, PaginaHtml, Tarefa
 
 PECA_MINIMA = 8 * 1024 * 1024
@@ -41,14 +42,15 @@ class _Mudou(Exception):
 
 def explicar(e: Exception) -> str:
     if isinstance(e, urllib.error.HTTPError):
-        return {401: "Este arquivo pede login (401).", 403: "O site recusou o acesso (403).",
-                404: "Arquivo não encontrado (404).", 410: "O arquivo não existe mais (410).",
-                429: "Muitos pedidos: o site pediu para esperar (429)."}.get(e.code, f"O site respondeu com erro {e.code}.")
+        return {401: tr("Este arquivo pede login (401)."), 403: tr("O site recusou o acesso (403)."),
+                404: tr("Arquivo não encontrado (404)."), 410: tr("O arquivo não existe mais (410)."),
+                429: tr("Muitos pedidos: o site pediu para esperar (429).")}.get(
+                    e.code, tr("O site respondeu com erro {n}.", n=e.code))
     if isinstance(e, (socket.timeout, TimeoutError)):
-        return "O site demorou demais para responder."
+        return tr("O site demorou demais para responder.")
     if isinstance(e, urllib.error.URLError):
-        return f"Não foi possível conectar: {e.reason}"
-    return f"A conexão caiu: {e or type(e).__name__}"
+        return tr("Não foi possível conectar: {e}", e=e.reason)
+    return tr("A conexão caiu: {e}", e=str(e) or type(e).__name__)
 
 
 class TarefaHttp(Tarefa):
@@ -88,7 +90,8 @@ class TarefaHttp(Tarefa):
                 self._descartar()
                 sem_avanco += 1
                 if sem_avanco >= 3:
-                    raise ErroDownload("O arquivo muda no site a cada pedido. Tente com 1 conexão, nas Configurações.") from None
+                    raise ErroDownload(
+                        tr("O arquivo muda no site a cada pedido. Tente com 1 conexão, nas Configurações.")) from None
             finally:
                 resp.close()
 
@@ -112,12 +115,12 @@ class TarefaHttp(Tarefa):
                 except _REDE as e:
                     erro = e
                 except ValueError as e:
-                    raise ErroDownload(f"Link inválido: {e}") from None
+                    raise ErroDownload(tr("Link inválido: {e}", e=e)) from None
                 self.parar_ev.wait(2 ** tentativa)
                 self.checar()
         if html:
             raise PaginaHtml
-        raise ErroDownload(explicar(erro) if erro else "Nenhum endereço para baixar.")
+        raise ErroDownload(explicar(erro) if erro else tr("Nenhum endereço para baixar."))
 
     @staticmethod
     def _pedir(fonte, faixa=None, extra=None):
@@ -200,7 +203,7 @@ class TarefaHttp(Tarefa):
     def _checar_espaco(self, falta):
         livre = shutil.disk_usage(self.pasta).free
         if falta > livre:
-            raise ErroDownload(f"Espaço insuficiente: faltam {tamanho(falta - livre)} no disco de destino.")
+            raise ErroDownload(tr("Espaço insuficiente: faltam {t} no disco de destino.", t=tamanho(falta - livre)))
 
     # ------------------------------------------------------------ download
     def _baixar(self, fonte, resp, info):
@@ -248,7 +251,7 @@ class TarefaHttp(Tarefa):
         if ctx["erro"]:
             raise ctx["erro"]
         if any(p[2] != p[1] - p[0] for p in pecas):
-            raise ErroDownload("O download terminou incompleto. Continue para tentar de novo.")
+            raise ErroDownload(tr("O download terminou incompleto. Continue para tentar de novo."))
         self._finalizar()
 
     def _trabalhar(self, fonte, info, ctx, resp, minha):
@@ -302,7 +305,7 @@ class TarefaHttp(Tarefa):
                             return
                         if desistir or falhas >= TENTATIVAS:
                             ctx["erro"] = erro if isinstance(erro, (_LinkVenceu, _Mudou, OSError)) and not isinstance(
-                                erro, _REDE) else ErroDownload(explicar(erro) if erro else "A conexão caiu várias vezes.")
+                                erro, _REDE) else ErroDownload(explicar(erro) if erro else tr("A conexão caiu várias vezes."))
                             ctx["fim"].set()
                             ctx["ativos"] -= 1
                             return
@@ -329,7 +332,7 @@ class TarefaHttp(Tarefa):
         while pos < fim and not self.parar_ev.is_set() and not ctx["fim"].is_set():
             dados = self._ler(resp, fim - pos)
             if not dados:
-                raise ConnectionError("o site encerrou antes do fim")
+                raise ConnectionError(tr("o site encerrou antes do fim"))
             _escrever(f, dados)
             pos += len(dados)
             with self._trava:
@@ -344,7 +347,7 @@ class TarefaHttp(Tarefa):
             if self.parar_ev.is_set():
                 return b""
             if isinstance(e, AttributeError):
-                raise ConnectionError("conexão encerrada") from None
+                raise ConnectionError(tr("conexão encerrada")) from None
             raise
         for l in self.limitadores:
             l.consumir(len(dados), self.parar_ev)
@@ -373,12 +376,12 @@ class TarefaHttp(Tarefa):
                     self.checar()
         except _REDE as e:
             self.checar()
-            raise ErroDownload(explicar(e) + " Este site não permite continuar de onde parou.") from None
+            raise ErroDownload(explicar(e) + " " + tr("Este site não permite continuar de onde parou.")) from None
         finally:
             fecha.set()
         self.checar()
         if info["total"] is not None and self.baixado != info["total"]:
-            raise ErroDownload("A conexão caiu antes do fim e este site não permite continuar de onde parou.")
+            raise ErroDownload(tr("A conexão caiu antes do fim e este site não permite continuar de onde parou."))
         self.total = self.baixado
         self._finalizar()
 

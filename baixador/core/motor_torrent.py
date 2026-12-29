@@ -19,8 +19,9 @@ from pathlib import Path
 from . import ferramentas, rede
 from .config import pasta_dados
 from .formatos import nome_seguro
+from .idioma import tr
 from .motor_http import mover_sem_sobrescrever
-from .tarefa import ErroDownload, Tarefa
+from .tarefa import ErroDownload, FaltaPrograma, Tarefa
 
 
 class Gopeed:
@@ -36,7 +37,7 @@ class Gopeed:
                 return
             exe = ferramentas.localizar("gopeed")
             if not exe:
-                raise ErroDownload("Falta o Gopeed para baixar torrents. Clique em “Baixar agora” no aviso no topo da tela.")
+                raise FaltaPrograma(tr("Falta o Gopeed para baixar torrents. Clique em “Baixar agora” no aviso no topo da tela."))
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 porta = s.getsockname()[1]
@@ -60,7 +61,7 @@ class Gopeed:
                     time.sleep(0.2)
             ferramentas.matar(self._proc)
             self._proc = None
-            raise ErroDownload("O Gopeed não abriu. Verifique se o antivírus bloqueou o programa.")
+            raise ErroDownload(tr("O Gopeed não abriu. Verifique se o antivírus bloqueou o programa."))
 
     def _pedir(self, metodo, caminho, dados=None, timeout=30):
         r = rede.pedir_json(self._url + caminho, {"X-Api-Token": self._chave}, dados, timeout, metodo)
@@ -98,7 +99,7 @@ class TarefaTorrent(Tarefa):
         else:
             dados = Path(self.link).read_bytes()
         if not dados.startswith(b"d"):
-            raise ErroDownload("Este arquivo .torrent não é válido.")
+            raise ErroDownload(tr("Este arquivo .torrent não é válido."))
         return "data:application/x-bittorrent;base64," + base64.b64encode(dados).decode()
 
     def executar(self):
@@ -129,7 +130,7 @@ class TarefaTorrent(Tarefa):
             except OSError as e:
                 falhas += 1
                 if falhas > 10:
-                    raise ErroDownload(f"O Gopeed parou de responder: {e}") from None
+                    raise ErroDownload(tr("O Gopeed parou de responder: {e}", e=e)) from None
                 self.parar_ev.wait(1)
                 continue
             self._ler(t)
@@ -137,8 +138,8 @@ class TarefaTorrent(Tarefa):
                 self._terminar()
                 return
             if t["status"] == "error":
-                detalhe = (t.get("error") or {}).get("detail") or "erro desconhecido"
-                raise ErroDownload(f"O torrent falhou: {detalhe[:300]}")
+                detalhe = (t.get("error") or {}).get("detail") or tr("erro desconhecido")
+                raise ErroDownload(tr("O torrent falhou: {e}", e=detalhe[:300]))
             self.parar_ev.wait(1)
 
     def _ler(self, t):
@@ -160,10 +161,11 @@ class TarefaTorrent(Tarefa):
                     break
                 except PermissionError:
                     if tentativa == 9:
-                        raise ErroDownload(f"O torrent terminou, mas não deu para mover os arquivos de {self.temp}.") from None
+                        raise ErroDownload(
+                            tr("O torrent terminou, mas não deu para mover os arquivos de {pasta}.", pasta=self.temp)) from None
                     time.sleep(0.5)
         if not movidos:
-            raise ErroDownload("O torrent terminou, mas nenhum arquivo foi encontrado.")
+            raise ErroDownload(tr("O torrent terminou, mas nenhum arquivo foi encontrado."))
         shutil.rmtree(self.temp, ignore_errors=True)
         self.arquivo = str(movidos[0] if len(movidos) == 1 else self.pasta)
         self.nome = movidos[0].name if len(movidos) == 1 else self.nome

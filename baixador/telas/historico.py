@@ -57,7 +57,7 @@ class Historico(Tela):
         self.t.setRowCount(len(self.linhas))
         for r, h in enumerate(self.linhas):
             ok = h["resultado"] == "ok"
-            textos = [datetime.fromtimestamp(h["quando"]).strftime("%d/%m/%Y %H:%M"), h["nome"],
+            textos = [datetime.fromtimestamp(h["quando"]).strftime(tr("%d/%m/%Y %H:%M")), h["nome"],
                       tr(links.NOMES.get(h["tipo"], "")), tamanho(h["tamanho"]) if h["tamanho"] else "",
                       tr("Pronto ✓") if ok else tr("Erro: ") + (h["erro"] or "").split("\n")[0]]
             for c, texto in enumerate(textos):

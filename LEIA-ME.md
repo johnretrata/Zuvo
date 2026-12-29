@@ -45,6 +45,8 @@ baixador/
 testes/            pytest (os de vídeo e torrent usam os programas de verdade, se estiverem no PATH)
 ```
 
-## Outros idiomas
+## Idiomas
 
-Todo texto da tela está em `tr("...")`. Preencha `core/traducoes.py` e acrescente o idioma em `IDIOMAS_APP`, em `core/idioma.py`.
+Português (padrão), inglês e espanhol. A pessoa troca no rodapé do menu lateral, como no EditBox, e o app reabre no idioma escolhido. Se houver algo baixando, a troca fica para a próxima abertura.
+
+Todo texto da tela, inclusive os erros, fica em português dentro de `tr("...")`. Texto novo: acrescente a linha com o inglês e o espanhol em `core/traducoes.py`; `testes/test_idiomas.py` avisa se faltar. Idioma novo: acrescente uma coluna lá e o nome em `IDIOMAS_APP` e `LOCAIS`, em `core/idioma.py`.

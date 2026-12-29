@@ -7,12 +7,12 @@ import re
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QLibraryInfo, QLocale, QProcess, QSize, Qt, QTimer, QTranslator
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
-    QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+    QMessageBox, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
 from . import APP_IDEALIZADOR, APP_NOME, APP_VERSAO
@@ -22,7 +22,7 @@ from .core.config import config, pasta_dados
 from .core.fila import Fila
 from .core.formatos import velocidade
 from .core.icones import icone_ferramenta
-from .core.idioma import tr
+from .core.idioma import IDIOMA, IDIOMAS_APP, LOCAIS, tr, trocar_idioma
 from .core.marca import desenhar_icone, icone_app
 from .telas.ajustes import Ajustes
 from .telas.atualizar import BuscaVersao, JanelaAtualizacao
@@ -75,11 +75,25 @@ class Janela(QMainWindow):
         assinatura.setObjectName("assinatura")
         versao = QLabel(tr("versão {v}", v=APP_VERSAO))
         versao.setObjectName("versao")
+        self.cb_idioma = QComboBox()   # no mesmo lugar do EditBox
+        self.cb_idioma.setObjectName("idioma")
+        for chave, nome_idioma in IDIOMAS_APP.items():
+            self.cb_idioma.addItem(f"🌐  {nome_idioma}", chave)
+        self.cb_idioma.setCurrentIndex(self.cb_idioma.findData(IDIOMA))
+        self.cb_idioma.setToolTip("Idioma · Language")
+        letra = self.cb_idioma.fontMetrics()
+        self.cb_idioma.setMinimumWidth(22 + max(letra.horizontalAdvance(self.cb_idioma.itemText(n))
+                                                for n in range(self.cb_idioma.count())))
+        self.cb_idioma.currentIndexChanged.connect(self._trocar_idioma)
+        rodape = QHBoxLayout()
+        rodape.setContentsMargins(0, 0, 10, 0)
+        rodape.addWidget(versao, 1)
+        rodape.addWidget(self.cb_idioma)
         ll.addLayout(topo)
         ll.addWidget(self.menu, 1)
         ll.addWidget(self.b_nova)
         ll.addWidget(assinatura)
-        ll.addWidget(versao)
+        ll.addLayout(rodape)
 
         self.paginas = QStackedWidget()
         self.telas = []
@@ -101,6 +115,7 @@ class Janela(QMainWindow):
         self.setCentralWidget(raiz)
 
         self._sair = False
+        self.reiniciar = False       # abrir de novo ao sair, já no outro idioma
         self._do_aviso = None        # o que fazer se a pessoa clicar no aviso da bandeja
         self._bandeja()
         fila.terminou.connect(self._terminou)
@@ -252,6 +267,19 @@ class Janela(QMainWindow):
     def _mostrar_versao(self):
         JanelaAtualizacao(self.versao_nova, self).exec()
 
+    # ------------------------------------------------------------ idioma
+    def _trocar_idioma(self):
+        """Os textos são montados ao abrir: guarda a escolha e reabre o app, a menos que algo esteja baixando."""
+        novo = self.cb_idioma.currentData()
+        trocar_idioma(novo)
+        if novo == IDIOMA:
+            return
+        if self.fila.tarefas:
+            QMessageBox.information(self, APP_NOME, tr("O idioma muda na próxima vez que você abrir o app."))
+            return
+        self.reiniciar = True
+        self.sair()
+
     # ------------------------------------------------------------ fechar
     def sair(self):
         self._sair = True
@@ -339,6 +367,10 @@ def criar_app(argv) -> QApplication:
     app = QApplication(argv)
     app.setApplicationName(APP_NOME)
     app.setApplicationDisplayName(APP_NOME)
+    QLocale.setDefault(QLocale(LOCAIS[IDIOMA]))
+    qt = QTranslator(app)   # botões Sim/Não e menus que o próprio Qt escreve (em inglês não precisa)
+    if qt.load(f"qtbase_{LOCAIS[IDIOMA]}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        app.installTranslator(qt)
     app.setStyle("Fusion")
     p = QPalette()   # menus e caixas do Qt que o QSS não cobre também ficam escuros
     for papel, cor in ((QPalette.Window, tema.FUNDO), (QPalette.Base, tema.PAINEL), (QPalette.Button, tema.BORDA),
@@ -360,4 +392,8 @@ def main():
     janela.show()
     if len(sys.argv) > 1:
         janela.receber("\n".join(sys.argv[1:]))
-    sys.exit(app.exec())
+    codigo = app.exec()
+    if janela.reiniciar:
+        janela._servidor.close()   # senão o app novo acharia que este ainda está aberto
+        QProcess.startDetached(sys.executable, [] if getattr(sys, "frozen", False) else sys.argv[:1])
+    sys.exit(codigo)

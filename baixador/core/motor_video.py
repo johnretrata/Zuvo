@@ -7,8 +7,9 @@ import subprocess
 from pathlib import Path
 
 from . import ferramentas
+from .idioma import tr
 from .motor_http import mover_sem_sobrescrever
-from .tarefa import ErroDownload, Expandir, Tarefa
+from .tarefa import ErroDownload, Expandir, FaltaPrograma, Tarefa
 
 FORMATOS = {
     "melhor": "Melhor qualidade (MP4)",
@@ -25,7 +26,7 @@ _PROGRESSO = ("download:APPPROG %(progress.downloaded_bytes)s|%(progress.total_b
 def comando(link, formato, temp, limite_bps=0, playlist=False) -> list[str]:
     caminhos = {n: ferramentas.localizar(n) for n in ("yt-dlp", "ffmpeg", "deno")}
     if not caminhos["yt-dlp"]:
-        raise ErroDownload("Falta o yt-dlp. Clique em “Baixar agora” no aviso no topo da tela.")
+        raise FaltaPrograma(tr("Falta o yt-dlp. Clique em “Baixar agora” no aviso no topo da tela."))
     cmd = [str(caminhos["yt-dlp"]), "--ignore-config", "--encoding", "utf-8", "--no-colors"]
     if caminhos["deno"]:
         cmd += ["--js-runtimes", f"deno:{caminhos['deno']}"]
@@ -34,7 +35,7 @@ def comando(link, formato, temp, limite_bps=0, playlist=False) -> list[str]:
     if caminhos["ffmpeg"]:
         cmd += ["--ffmpeg-location", str(caminhos["ffmpeg"])]
     elif formato in ("mp3", "wav"):
-        raise ErroDownload("Falta o ffmpeg para extrair o áudio. Clique em “Baixar agora” no aviso no topo da tela.")
+        raise FaltaPrograma(tr("Falta o ffmpeg para extrair o áudio. Clique em “Baixar agora” no aviso no topo da tela."))
     cmd += ["--no-playlist", "--newline", "--progress", "--windows-filenames", "--no-mtime", "--continue",
             "-P", str(temp), "--print", "before_dl:APPTITULO %(title)s", "--print", "after_move:APPARQUIVO %(filepath)s",
             "--progress-template", _PROGRESSO]
@@ -62,15 +63,15 @@ def _num(t):
 def explicar(erros: list[str]) -> str:
     texto = " ".join(erros)
     if "Unsupported URL" in texto:
-        return "Esta página não tem um arquivo nem um vídeo que o app consiga baixar."
+        return tr("Esta página não tem um arquivo nem um vídeo que o app consiga baixar.")
     if re.search(r"Sign in to confirm|not a bot", texto):
-        return "O site pediu login para confirmar que não é um robô. Tente de novo mais tarde."
+        return tr("O site pediu login para confirmar que não é um robô. Tente de novo mais tarde.")
     if re.search(r"Private video|members-only|login required", texto, re.I):
-        return "Este vídeo é privado ou exige login."
+        return tr("Este vídeo é privado ou exige login.")
     if "Video unavailable" in texto:
-        return "O vídeo não está disponível."
-    ultimo = erros[-1] if erros else "O yt-dlp terminou com erro."
-    return f"{ultimo[:300]}\nSe o erro continuar, atualize o yt-dlp nas Configurações."
+        return tr("O vídeo não está disponível.")
+    ultimo = erros[-1] if erros else tr("O yt-dlp terminou com erro.")
+    return ultimo[:300] + "\n" + tr("Se o erro continuar, atualize o yt-dlp nas Configurações.")
 
 
 class TarefaVideo(Tarefa):
@@ -127,7 +128,7 @@ class TarefaVideo(Tarefa):
             raise ErroDownload(explicar(erros))
         origem = Path(final)
         if self.temp.resolve() not in origem.resolve().parents or not origem.is_file():
-            raise ErroDownload("O yt-dlp terminou, mas o arquivo não foi encontrado.")
+            raise ErroDownload(tr("O yt-dlp terminou, mas o arquivo não foi encontrado."))
         nome = origem.name
         if self.formato in ("1080", "720"):
             nome = f"{origem.stem} [{self.formato}p]{origem.suffix}"
@@ -148,15 +149,15 @@ class TarefaVideo(Tarefa):
         filhos = [{"link": e["url"], "nome": e.get("title") or e["url"], "tipo": "video", "subpasta": dados.get("title") or ""}
                   for e in dados.get("entries") or [] if str(e.get("url", "")).startswith("http")]
         if not filhos:
-            raise ErroDownload("A playlist está vazia ou é privada.")
+            raise ErroDownload(tr("A playlist está vazia ou é privada."))
         raise Expandir(filhos)
 
 
 def atualizar_ytdlp() -> str:
     caminho = ferramentas.localizar("yt-dlp")
     if not caminho:
-        return "O yt-dlp ainda não foi baixado."
+        return tr("O yt-dlp ainda não foi baixado.")
     r = subprocess.run([str(caminho), "-U"], capture_output=True, encoding="utf-8", errors="replace", timeout=300,
                        stdin=subprocess.DEVNULL, **ferramentas.sem_janela())
     linhas = (r.stdout + r.stderr).strip().splitlines()
-    return linhas[-1] if linhas else "Pronto."
+    return linhas[-1] if linhas else tr("Pronto.")

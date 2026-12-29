@@ -2,6 +2,8 @@
 
 import threading
 
+from .idioma import tr
+
 
 class Parado(Exception):
     """O usuário pausou ou removeu o item."""
@@ -9,6 +11,10 @@ class Parado(Exception):
 
 class ErroDownload(Exception):
     """Erro com mensagem pronta para o usuário."""
+
+
+class FaltaPrograma(ErroDownload):
+    """Falta um programa que o app baixa com um clique: depois disso a fila tenta de novo sozinha."""
 
 
 class PaginaHtml(Exception):
@@ -33,6 +39,7 @@ class Tarefa:
         self.velocidade = None    # None = a fila calcula pelo que foi baixado
         self.resultado = None     # ok, parado, erro, html, expandir
         self.erro = ""
+        self.falta = False        # o erro foi a falta de um programa
         self.arquivo = ""
         self.filhos = []
         self.dados_novos = {}     # o que a tarefa quer guardar no item para retomar depois
@@ -64,12 +71,12 @@ class Tarefa:
             self.filhos = e.filhos
             self.resultado = "expandir"
         except ErroDownload as e:
-            self.erro, self.resultado = str(e), "erro"
+            self.erro, self.resultado, self.falta = str(e), "erro", isinstance(e, FaltaPrograma)
         except OSError as e:
-            self.erro = "O disco está cheio." if e.errno == 28 else f"Erro ao gravar ou conectar: {e}"
+            self.erro = tr("O disco está cheio.") if e.errno == 28 else tr("Erro ao gravar ou conectar: {e}", e=e)
             self.resultado = "erro"
         except Exception as e:  # nunca deixa a fila travada por um erro inesperado
-            self.erro, self.resultado = f"Erro inesperado: {type(e).__name__}: {e}", "erro"
+            self.erro, self.resultado = tr("Erro inesperado: {e}", e=f"{type(e).__name__}: {e}"), "erro"
         if self.parar_ev.is_set() and self.resultado == "erro":
             self.resultado = "parado"
 

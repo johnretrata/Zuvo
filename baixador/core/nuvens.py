@@ -15,8 +15,9 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from . import ferramentas, links, rede
+from .idioma import tr
 from .motor_http import Fonte
-from .tarefa import ErroDownload, Expandir
+from .tarefa import ErroDownload, Expandir, FaltaPrograma
 
 REMOTOS = {links.DRIVE: ("gdrive", "drive"), links.ONEDRIVE: ("onedrive", "onedrive"), links.DROPBOX: ("dropbox", "dropbox")}
 # o app só lê. O Dropbox fica de fora: o rclone não deixa pedir só leitura
@@ -46,15 +47,15 @@ class Contas:
     def _rclone(self, *args, timeout=60) -> str:
         exe = ferramentas.localizar("rclone")
         if not exe:
-            raise ErroDownload("Falta o rclone para usar contas de nuvem. Baixe em Nuvens.")
+            raise FaltaPrograma(tr("Falta o rclone para usar contas de nuvem. Baixe em Nuvens."))
         try:
             r = subprocess.run([str(exe), *args], stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8",
                                errors="replace", timeout=timeout, **ferramentas.sem_janela())
         except subprocess.TimeoutExpired:
-            raise ErroDownload("A nuvem demorou demais para responder.") from None
+            raise ErroDownload(tr("A nuvem demorou demais para responder.")) from None
         if r.returncode:
             linhas = r.stderr.strip().splitlines()
-            raise ErroDownload(f"rclone: {linhas[-1][:300] if linhas else 'erro desconhecido'}")
+            raise ErroDownload(f"rclone: {linhas[-1][:300] if linhas else tr('erro desconhecido')}")
         return r.stdout
 
     def config(self, novo=False) -> dict:
@@ -82,7 +83,7 @@ class Contas:
         """Abre o navegador para o login. Demora o quanto a pessoa demorar (até 5 minutos)."""
         nome, backend = REMOTOS[tipo]
         if self.config(novo=True).get(nome, {}).get("type") not in (None, backend):
-            raise ErroDownload(f"O rclone deste computador já tem uma conta “{nome}” de outro tipo.")
+            raise ErroDownload(tr("O rclone deste computador já tem uma conta “{nome}” de outro tipo.", nome=nome))
         extras = SO_LEITURA.get(tipo, [])
         try:
             try:
@@ -95,7 +96,7 @@ class Contas:
         finally:
             self.config(novo=True)
         if not self.conectada(tipo):
-            raise ErroDownload("O login não foi concluído.")
+            raise ErroDownload(tr("O login não foi concluído."))
 
     def _completar(self, tipo: str):
         """O rclone só abre o OneDrive com drive_id e drive_type, que o login dele às vezes não grava."""
@@ -106,7 +107,7 @@ class Contas:
         try:
             drive = rede.pedir_json(f"{GRAPH}/me/drive", self.cabecalho(tipo))
         except OSError as e:
-            raise ErroDownload(f"O OneDrive não informou qual é o seu drive: {e}") from None
+            raise ErroDownload(tr("O OneDrive não informou qual é o seu drive: {e}", e=e)) from None
         self._rclone("config", "update", nome, f"drive_id={drive['id']}", f"drive_type={drive['driveType']}", "--non-interactive")
         self.config(novo=True)
 
@@ -131,7 +132,7 @@ class Contas:
                         ["--max-depth", "1"] if tipo == links.DROPBOX else []))
                 token = self._token(nome, novo=True)
         if not token or not token.get("access_token"):
-            raise ErroDownload("A conta precisa ser conectada de novo, em Nuvens.")
+            raise ErroDownload(tr("A conta precisa ser conectada de novo, em Nuvens."))
         return {"Authorization": f"Bearer {token['access_token']}"}
 
     def _token(self, nome, novo=False) -> dict:
@@ -210,7 +211,7 @@ def _pasta(link, tipo, nome, dentro_de, abrir, tamanho=0) -> dict:
 
 def _com_algo(filhos):
     if not filhos:
-        raise ErroDownload("A pasta está vazia.")
+        raise ErroDownload(tr("A pasta está vazia."))
     return Expandir(filhos)
 
 
@@ -228,7 +229,8 @@ def _pedir(url, cab, dados=None):
 
 
 def _precisa_conta(tipo):
-    return ErroDownload(f"Este link não é público. Conecte a sua conta do {links.NOMES[tipo]} em Nuvens e tente de novo.")
+    return ErroDownload(tr("Este link não é público. Conecte a sua conta do {nome} em Nuvens e tente de novo.",
+                           nome=links.NOMES[tipo]))
 
 
 # --- Google Drive
@@ -239,7 +241,7 @@ def _drive(link, dados):
     conectado = contas.conectada(links.DRIVE)
     if alvo.get("pasta"):
         if not conectado:
-            raise ErroDownload("Para baixar pastas do Google Drive, conecte a sua conta em Nuvens (só leitura).")
+            raise ErroDownload(tr("Para baixar pastas do Google Drive, conecte a sua conta em Nuvens (só leitura)."))
         raise _com_algo(_drive_pasta(alvo))
     if conectado:
         try:
@@ -247,7 +249,7 @@ def _drive(link, dados):
         except HTTPError as e:   # sem acesso por esta conta: ainda pode ser um link público
             e.close()
             if dados.get("conta"):
-                raise ErroDownload(f"O Google Drive recusou o arquivo (erro {e.code}).") from None
+                raise ErroDownload(tr("O Google Drive recusou o arquivo (erro {n}).", n=e.code)) from None
     if google := alvo.get("google"):
         ext = _EXPORTA[google][1]
         fim = "export/pptx" if google == "presentation" else f"export?format={ext}"
@@ -278,7 +280,7 @@ def _drive_conta(alvo):
         mime, ext = _EXPORTA[google]
         yield Fonte(f"{DRIVE_API}/{alvo['id']}/export?mimeType=application/{mime}", h, f"{meta['name']}.{ext}")
     elif meta["mimeType"].startswith("application/vnd.google-apps."):
-        raise ErroDownload("Este tipo de documento do Google não pode ser baixado.")
+        raise ErroDownload(tr("Este tipo de documento do Google não pode ser baixado."))
     else:
         yield Fonte(f"{DRIVE_API}/{alvo['id']}?alt=media&supportsAllDrives=true", h, meta["name"], aceita_html=True)
 
@@ -333,15 +335,16 @@ def _onedrive(link, dados):
         return
     if alvo := links.ler_onedrive(link):   # endereço copiado da barra do navegador: não carrega a permissão do link
         if not contas.conectada(links.ONEDRIVE):
-            raise ErroDownload("Este é o endereço da página, não o link de compartilhamento. No OneDrive, use Compartilhar > "
-                               "Copiar link e cole aqui, ou conecte a sua conta em Nuvens.")
+            raise ErroDownload(tr("Este é o endereço da página, não o link de compartilhamento. No OneDrive, use Compartilhar > "
+                                  "Copiar link e cole aqui, ou conecte a sua conta em Nuvens."))
         cab = contas.cabecalho(links.ONEDRIVE)
         try:
             item = rede.pedir_json(f"{GRAPH}/drives/{alvo['drive']}/{alvo['caminho']}", cab)
         except HTTPError as e:
             e.close()
-            motivo = "Esta pasta é de outra conta, ou não existe mais" if e.code == 404 else f"O OneDrive recusou (erro {e.code})"
-            raise ErroDownload(f"{motivo}. Use o link de compartilhamento: no OneDrive, Compartilhar > Copiar link.") from None
+            motivo = (tr("Esta pasta é de outra conta, ou não existe mais.") if e.code == 404
+                      else tr("O OneDrive recusou (erro {n}).", n=e.code))
+            raise ErroDownload(motivo + " " + tr("Use o link de compartilhamento: no OneDrive, Compartilhar > Copiar link.")) from None
         if "folder" in item:
             raise _com_algo(_onedrive_pasta(GRAPH, cab, item, "conta", link))
         yield _onedrive_fonte(item)
@@ -384,7 +387,7 @@ _onedrive_acesso.guardado = "", 0.0
 def _onedrive_fonte(item) -> Fonte:
     url = item.get("@microsoft.graph.downloadUrl") or item.get("@content.downloadUrl")
     if not url:
-        raise ErroDownload("Este item do OneDrive não pode ser baixado.")
+        raise ErroDownload(tr("Este item do OneDrive não pode ser baixado."))
     return Fonte(url, nome=item.get("name", ""), aceita_html=True)
 
 
@@ -396,7 +399,7 @@ def _onedrive_nivel(base, cab, drive, pasta, caminho, via, link) -> list[dict]:
     filhos, url = [], f"{base}/drives/{drive}/items/{pasta}/children?$top=1000"
     while url:
         if not url.startswith(base + "/"):
-            raise ErroDownload("Resposta inesperada do OneDrive.")
+            raise ErroDownload(tr("Resposta inesperada do OneDrive."))
         r = _pedir(url, cab)
         for i in r.get("value", []):
             if "folder" in i:
@@ -430,10 +433,10 @@ def _dropbox(link, dados):
             try:
                 filhos = _dropbox_pasta(link)
                 if not filhos:
-                    raise ErroDownload("A pasta está vazia.")
+                    raise ErroDownload(tr("A pasta está vazia."))
             except HTTPError as e:   # a conta não conseguiu listar: ainda dá para baixar a pasta toda
                 e.close()
-        raise Expandir(filhos or [{"link": link, "nome": "Pasta inteira (.zip)", "tipo": links.DROPBOX,
+        raise Expandir(filhos or [{"link": link, "nome": tr("Pasta inteira (.zip)"), "tipo": links.DROPBOX,
                                    "dados": {"zip": True, "sem_conta": not conectado}}])
     p = urlsplit(link)
     q = [(k, v) for k, v in parse_qsl(p.query) if k not in ("dl", "raw")] + [("dl", "1")]

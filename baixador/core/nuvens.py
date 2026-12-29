@@ -20,6 +20,7 @@ from .tarefa import ErroDownload, Expandir
 
 REMOTOS = {links.DRIVE: ("gdrive", "drive"), links.ONEDRIVE: ("onedrive", "onedrive"), links.DROPBOX: ("dropbox", "dropbox")}
 DRIVE_API = "https://www.googleapis.com/drive/v3/files"
+DROPBOX_API = "https://api.dropboxapi.com/2/"
 GRAPH = "https://graph.microsoft.com/v1.0"
 ONEDRIVE_PUBLICO = "https://my.microsoftpersonalcontent.com/_api/v2.0"
 _EXPORTA = {   # documentos do Google não são arquivos: saem convertidos
@@ -30,7 +31,6 @@ _EXPORTA = {   # documentos do Google não são arquivos: saem convertidos
 _TIPO_GOOGLE = {"application/vnd.google-apps.document": "document",
                 "application/vnd.google-apps.spreadsheet": "spreadsheets",
                 "application/vnd.google-apps.presentation": "presentation"}
-LIMITE_PASTA = 5000
 
 
 # ------------------------------------------------------------------ contas (rclone)
@@ -75,15 +75,30 @@ class Contas:
             raise ErroDownload(f"O rclone deste computador já tem uma conta “{nome}” de outro tipo.")
         extras = ["scope=drive.readonly"] if tipo == links.DRIVE else []
         try:
-            self._rclone("config", "create", nome, backend, *extras, timeout=300)
-            if tipo == links.ONEDRIVE and not self.config(novo=True).get(nome, {}).get("drive_id"):
-                drive = rede.pedir_json(f"{GRAPH}/me/drive", self.cabecalho(tipo))
-                self._rclone("config", "update", nome, f"drive_id={drive['id']}", f"drive_type={drive['driveType']}",
-                             "config_refresh_token=false")
+            try:
+                self._rclone("config", "create", nome, backend, *extras, timeout=300)
+            except ErroDownload:   # no OneDrive, o rclone pode falhar depois do login, ao procurar o drive
+                if tipo != links.ONEDRIVE or not self.config(novo=True).get(nome, {}).get("token"):
+                    raise
+            self.config(novo=True)
+            self._completar(tipo)
         finally:
             self.config(novo=True)
         if not self.conectada(tipo):
             raise ErroDownload("O login não foi concluído.")
+
+    def _completar(self, tipo: str):
+        """O rclone só abre o OneDrive com drive_id e drive_type, que o login dele às vezes não grava."""
+        nome = REMOTOS[tipo][0]
+        c = self.config().get(nome, {})
+        if tipo != links.ONEDRIVE or not c.get("token") or (c.get("drive_id") and c.get("drive_type")):
+            return
+        try:
+            drive = rede.pedir_json(f"{GRAPH}/me/drive", self.cabecalho(tipo))
+        except OSError as e:
+            raise ErroDownload(f"O OneDrive não informou qual é o seu drive: {e}") from None
+        self._rclone("config", "update", nome, f"drive_id={drive['id']}", f"drive_type={drive['driveType']}", "--non-interactive")
+        self.config(novo=True)
 
     def desconectar(self, tipo: str):
         self._rclone("config", "delete", REMOTOS[tipo][0])
@@ -95,8 +110,15 @@ class Contas:
         with self._trava:
             token = self._token(nome)
             if not token or _vence_logo(token.get("expiry", "")):
-                self._rclone("about" if tipo != links.DROPBOX else "lsf", f"{nome}:", *(
-                    ["--max-depth", "1"] if tipo == links.DROPBOX else []))
+                if tipo == links.ONEDRIVE and not self.config().get(nome, {}).get("drive_id"):
+                    try:   # com um drive qualquer ele renova a permissão; o erro que vem depois não importa
+                        self._rclone("about", f"{nome}:", "--onedrive-drive-id", "0", "--onedrive-drive-type", "personal",
+                                     "--retries", "1", "--low-level-retries", "1")
+                    except ErroDownload:
+                        pass
+                else:
+                    self._rclone("about" if tipo != links.DROPBOX else "lsf", f"{nome}:", *(
+                        ["--max-depth", "1"] if tipo == links.DROPBOX else []))
                 token = self._token(nome, novo=True)
         if not token or not token.get("access_token"):
             raise ErroDownload("A conta precisa ser conectada de novo, em Nuvens.")
@@ -110,6 +132,7 @@ class Contas:
 
     def listar(self, tipo: str, caminho: str) -> list[dict]:
         """Itens de uma pasta da conta: [{'nome', 'pasta', 'tamanho', 'id', 'caminho'}], pastas primeiro."""
+        self._completar(tipo)
         dados = json.loads(self._rclone("lsjson", f"{REMOTOS[tipo][0]}:{caminho}", timeout=120) or "[]")
         itens = [{"nome": d["Name"], "pasta": d["IsDir"], "tamanho": max(0, d.get("Size", 0)), "id": d.get("ID", ""),
                   "caminho": f"{caminho}/{d['Path']}".strip("/")} for d in dados]
@@ -117,6 +140,7 @@ class Contas:
 
     def listar_tudo(self, tipo: str, caminho: str) -> list[dict]:
         """Todos os arquivos de uma pasta da conta, com as subpastas."""
+        self._completar(tipo)
         dados = json.loads(self._rclone("lsjson", "-R", "--files-only", f"{REMOTOS[tipo][0]}:{caminho}", timeout=600) or "[]")
         base = caminho.strip("/").rsplit("/", 1)[-1]
         return [{"nome": d["Name"], "tamanho": max(0, d.get("Size", 0)), "id": d.get("ID", ""),
@@ -147,12 +171,50 @@ def filho_da_conta(tipo: str, item: dict) -> dict:
 
 # ------------------------------------------------------------------ resolver
 def fontes(tipo: str, link: str, dados: dict):
-    """Gera os endereços a tentar, em ordem. Pastas levantam Expandir com os arquivos de dentro."""
+    """Gera os endereços a tentar, em ordem. Pastas levantam Expandir com um nível: arquivos e subpastas.
+
+    A subpasta vem com 'pasta': True e dados['abrir']; passar esses dados de volta aqui lista o que ela tem dentro.
+    """
     if tipo == links.DRIVE:
         return _drive(link, dados)
     if tipo == links.ONEDRIVE:
         return _onedrive(link, dados)
     return _dropbox(link, dados)
+
+
+def listar_dentro(d: dict) -> list[dict]:
+    """O que tem dentro de uma subpasta listada antes."""
+    try:
+        for _ in fontes(d["tipo"], d["link"], d["dados"]):
+            break
+    except Expandir as e:
+        return e.filhos
+    return []
+
+
+def _pasta(link, tipo, nome, dentro_de, abrir, tamanho=0) -> dict:
+    nome = _sem_barra(nome)
+    return {"link": link, "nome": nome, "tipo": tipo, "subpasta": dentro_de, "pasta": True, "tamanho": tamanho,
+            "dados": {"abrir": abrir, "caminho": f"{dentro_de}/{nome}"}}
+
+
+def _com_algo(filhos):
+    if not filhos:
+        raise ErroDownload("A pasta está vazia.")
+    return Expandir(filhos)
+
+
+def _pedir(url, cab, dados=None):
+    """Pedido que espera quando a nuvem pede calma (muitos pedidos seguidos)."""
+    for tentativa in range(4):
+        try:
+            return rede.pedir_json(url, cab, dados)
+        except HTTPError as e:
+            if e.code not in (429, 503) or tentativa == 3:
+                raise
+            espera = e.headers.get("Retry-After", "") if e.headers else ""
+            e.close()
+            time.sleep(min(20, int(espera)) if espera.isdigit() else 2 ** tentativa)
 
 
 def _precisa_conta(tipo):
@@ -161,12 +223,14 @@ def _precisa_conta(tipo):
 
 # --- Google Drive
 def _drive(link, dados):
+    if abrir := dados.get("abrir"):
+        raise Expandir(_drive_nivel(abrir, dados["caminho"]))
     alvo = dados if dados.get("id") else links.ler_drive(link)
     conectado = contas.conectada(links.DRIVE)
     if alvo.get("pasta"):
         if not conectado:
             raise ErroDownload("Para baixar pastas do Google Drive, conecte a sua conta em Nuvens (só leitura).")
-        raise Expandir(_drive_pasta(alvo))
+        raise _com_algo(_drive_pasta(alvo))
     if conectado:
         try:
             yield from _drive_conta(alvo)
@@ -199,7 +263,7 @@ def _drive_conta(alvo):
         alvo = {"id": atalho["targetId"]}
         meta = rede.pedir_json(f"{DRIVE_API}/{alvo['id']}?fields=id,name,mimeType&supportsAllDrives=true", h)
     if meta["mimeType"] == "application/vnd.google-apps.folder":
-        raise Expandir(_drive_pasta(alvo))
+        raise _com_algo(_drive_pasta(alvo))
     if google := _TIPO_GOOGLE.get(meta["mimeType"]):
         mime, ext = _EXPORTA[google]
         yield Fonte(f"{DRIVE_API}/{alvo['id']}/export?mimeType=application/{mime}", h, f"{meta['name']}.{ext}")
@@ -210,36 +274,33 @@ def _drive_conta(alvo):
 
 
 def _drive_pasta(alvo) -> list[dict]:
+    nome = _pedir(f"{DRIVE_API}/{alvo['id']}?fields=name&supportsAllDrives=true", _drive_cab(alvo))["name"]
+    return _drive_nivel(alvo, _sem_barra(nome))
+
+
+def _drive_nivel(alvo, caminho) -> list[dict]:
     h = _drive_cab(alvo)
-    nome = rede.pedir_json(f"{DRIVE_API}/{alvo['id']}?fields=name&supportsAllDrives=true", h)["name"]
-    filhos, vistas, pendentes = [], set(), [(alvo["id"], nome)]
-    while pendentes and len(filhos) < LIMITE_PASTA:
-        pasta_id, caminho = pendentes.pop(0)
-        if pasta_id in vistas:
-            continue
-        vistas.add(pasta_id)
-        pagina = ""
-        while True:
-            q = {"q": f"'{pasta_id}' in parents and trashed=false", "pageSize": 1000, "supportsAllDrives": "true",
-                 "includeItemsFromAllDrives": "true", "fields": "nextPageToken,files(id,name,mimeType,size,shortcutDetails)"}
-            if pagina:
-                q["pageToken"] = pagina
-            r = rede.pedir_json(f"{DRIVE_API}?{urlencode(q)}", h)
-            for f in r.get("files", []):
-                atalho = f.get("shortcutDetails") or {}
-                fid, mime = atalho.get("targetId", f["id"]), atalho.get("targetMimeType", f["mimeType"])
-                if mime == "application/vnd.google-apps.folder":
-                    pendentes.append((fid, f"{caminho}/{_sem_barra(f['name'])}"))
-                elif not mime.startswith("application/vnd.google-apps.") or mime in _TIPO_GOOGLE:
-                    filhos.append({"link": f"https://drive.google.com/file/d/{fid}/view", "nome": f["name"],
-                                   "tipo": links.DRIVE, "subpasta": caminho, "tamanho": int(f.get("size") or 0),
-                                   "dados": {"id": fid, "nome": f["name"]}})
-            pagina = r.get("nextPageToken")
-            if not pagina:
-                break
-    if not filhos:
-        raise ErroDownload("A pasta está vazia.")
-    return filhos
+    acima = [*alvo.get("acima", []), alvo["id"]]
+    filhos, pagina = [], ""
+    while True:
+        q = {"q": f"'{alvo['id']}' in parents and trashed=false", "pageSize": 1000, "supportsAllDrives": "true",
+             "includeItemsFromAllDrives": "true", "fields": "nextPageToken,files(id,name,mimeType,size,shortcutDetails)"}
+        if pagina:
+            q["pageToken"] = pagina
+        r = _pedir(f"{DRIVE_API}?{urlencode(q)}", h)
+        for f in r.get("files", []):
+            atalho = f.get("shortcutDetails") or {}
+            fid, mime = atalho.get("targetId", f["id"]), atalho.get("targetMimeType", f["mimeType"])
+            if mime == "application/vnd.google-apps.folder":
+                if fid not in acima:   # um atalho pode apontar para uma pasta de cima e nunca acabar
+                    filhos.append(_pasta(f"https://drive.google.com/drive/folders/{fid}", links.DRIVE, f["name"], caminho,
+                                         {"id": fid, "acima": acima}))
+            elif not mime.startswith("application/vnd.google-apps.") or mime in _TIPO_GOOGLE:
+                filhos.append({"link": f"https://drive.google.com/file/d/{fid}/view", "nome": f["name"], "tipo": links.DRIVE,
+                               "subpasta": caminho, "tamanho": int(f.get("size") or 0), "dados": {"id": fid, "nome": f["name"]}})
+        pagina = r.get("nextPageToken")
+        if not pagina:
+            return filhos
 
 
 def _sem_barra(nome):
@@ -248,6 +309,9 @@ def _sem_barra(nome):
 
 # --- OneDrive
 def _onedrive(link, dados):
+    if abrir := dados.get("abrir"):
+        base, cab = _onedrive_acesso(abrir["via"])
+        raise Expandir(_onedrive_nivel(base, cab, abrir["drive"], abrir["item"], dados["caminho"], abrir["via"], link))
     if dados.get("conta"):
         drive, _, item = dados["id"].rpartition("#")
         base = f"{GRAPH}/drives/{drive}/items/{item}" if drive else f"{GRAPH}/me/drive/items/{item}"
@@ -255,7 +319,7 @@ def _onedrive(link, dados):
         return
     if dados.get("item"):   # arquivo de dentro de uma pasta compartilhada
         base, cab = _onedrive_acesso(dados["via"])
-        yield _onedrive_fonte(rede.pedir_json(f"{base}/drives/{dados['drive']}/items/{dados['item']}", cab))
+        yield _onedrive_fonte(_pedir(f"{base}/drives/{dados['drive']}/items/{dados['item']}", cab))
         return
     if alvo := links.ler_onedrive(link):   # endereço copiado da barra do navegador: não carrega a permissão do link
         if not contas.conectada(links.ONEDRIVE):
@@ -266,10 +330,10 @@ def _onedrive(link, dados):
             item = rede.pedir_json(f"{GRAPH}/drives/{alvo['drive']}/{alvo['caminho']}", cab)
         except HTTPError as e:
             e.close()
-            raise ErroDownload(f"A sua conta não conseguiu abrir este endereço (erro {e.code}). No OneDrive, use Compartilhar > "
-                               "Copiar link e cole aqui.") from None
+            motivo = "Esta pasta é de outra conta, ou não existe mais" if e.code == 404 else f"O OneDrive recusou (erro {e.code})"
+            raise ErroDownload(f"{motivo}. Use o link de compartilhamento: no OneDrive, Compartilhar > Copiar link.") from None
         if "folder" in item:
-            raise Expandir(_onedrive_pasta(GRAPH, cab, item, "conta", link))
+            raise _com_algo(_onedrive_pasta(GRAPH, cab, item, "conta", link))
         yield _onedrive_fonte(item)
         return
     codigo = "u!" + base64.urlsafe_b64encode(link.encode()).decode().rstrip("=")
@@ -278,9 +342,9 @@ def _onedrive(link, dados):
     for via in vias:
         try:
             base, cab = _onedrive_acesso(via)
-            item = rede.pedir_json(f"{base}/shares/{codigo}/driveItem", {**cab, "Prefer": "autoredeem"})
+            item = _pedir(f"{base}/shares/{codigo}/driveItem", {**cab, "Prefer": "autoredeem"})
             if "folder" in item:
-                raise Expandir(_onedrive_pasta(base, cab, item, via, link))
+                raise _com_algo(_onedrive_pasta(base, cab, item, via, link))
             yield _onedrive_fonte(item)
         except (OSError, KeyError, ValueError):
             continue   # tenta a próxima forma de acesso
@@ -296,8 +360,15 @@ def _onedrive_acesso(via):
     if via == "conta":
         return GRAPH, contas.cabecalho(links.ONEDRIVE)
     # acesso anônimo que a própria página do OneDrive usa para links públicos (não documentado: pode mudar)
-    r = rede.pedir_json("https://api-badgerp.svc.ms/v1.0/token", dados={"appId": "5cbed6ac-a083-4e14-b191-b4ba07653de2"})
-    return ONEDRIVE_PUBLICO, {"Authorization": f"Badger {r['token']}"}
+    token, desde = _onedrive_acesso.guardado
+    if not token or time.monotonic() - desde > 600:
+        token = rede.pedir_json("https://api-badgerp.svc.ms/v1.0/token",
+                                dados={"appId": "5cbed6ac-a083-4e14-b191-b4ba07653de2"})["token"]
+        _onedrive_acesso.guardado = token, time.monotonic()
+    return ONEDRIVE_PUBLICO, {"Authorization": f"Badger {token}"}
+
+
+_onedrive_acesso.guardado = "", 0.0
 
 
 def _onedrive_fonte(item) -> Fonte:
@@ -308,29 +379,30 @@ def _onedrive_fonte(item) -> Fonte:
 
 
 def _onedrive_pasta(base, cab, raiz, via, link) -> list[dict]:
-    filhos, pendentes = [], [(raiz["parentReference"]["driveId"], raiz["id"], _sem_barra(raiz["name"]))]
-    while pendentes and len(filhos) < LIMITE_PASTA:
-        drive, pasta, caminho = pendentes.pop(0)
-        url = f"{base}/drives/{drive}/items/{pasta}/children"
-        while url:
-            if not url.startswith(base + "/"):
-                raise ErroDownload("Resposta inesperada do OneDrive.")
-            r = rede.pedir_json(url, cab)
-            for i in r.get("value", []):
-                if "folder" in i:
-                    pendentes.append((drive, i["id"], f"{caminho}/{_sem_barra(i['name'])}"))
-                elif "file" in i:
-                    filhos.append({"link": link, "nome": i["name"], "tipo": links.ONEDRIVE, "subpasta": caminho,
-                                   "tamanho": i.get("size") or 0,
-                                   "dados": {"item": i["id"], "drive": drive, "via": via}})
-            url = r.get("@odata.nextLink")
-    if not filhos:
-        raise ErroDownload("A pasta está vazia.")
+    return _onedrive_nivel(base, cab, raiz["parentReference"]["driveId"], raiz["id"], _sem_barra(raiz["name"]), via, link)
+
+
+def _onedrive_nivel(base, cab, drive, pasta, caminho, via, link) -> list[dict]:
+    filhos, url = [], f"{base}/drives/{drive}/items/{pasta}/children?$top=1000"
+    while url:
+        if not url.startswith(base + "/"):
+            raise ErroDownload("Resposta inesperada do OneDrive.")
+        r = _pedir(url, cab)
+        for i in r.get("value", []):
+            if "folder" in i:
+                filhos.append(_pasta(link, links.ONEDRIVE, i["name"], caminho, {"item": i["id"], "drive": drive, "via": via},
+                                     i.get("size") or 0))
+            elif "file" in i:
+                filhos.append({"link": link, "nome": i["name"], "tipo": links.ONEDRIVE, "subpasta": caminho,
+                               "tamanho": i.get("size") or 0, "dados": {"item": i["id"], "drive": drive, "via": via}})
+        url = r.get("@odata.nextLink")
     return filhos
 
 
 # --- Dropbox
 def _dropbox(link, dados):
+    if abrir := dados.get("abrir"):
+        raise Expandir(_dropbox_nivel(link, abrir["dentro"], dados["caminho"]))
     if dados.get("conta"):
         yield Fonte("https://content.dropboxapi.com/2/files/download",
                     {**contas.cabecalho(links.DROPBOX), "Dropbox-API-Arg": json.dumps({"path": "/" + dados["caminho"]})},
@@ -347,6 +419,8 @@ def _dropbox(link, dados):
         if conectado:
             try:
                 filhos = _dropbox_pasta(link)
+                if not filhos:
+                    raise ErroDownload("A pasta está vazia.")
             except HTTPError as e:   # a conta não conseguiu listar: ainda dá para baixar a pasta toda
                 e.close()
         raise Expandir(filhos or [{"link": link, "nome": "Pasta inteira (.zip)", "tipo": links.DROPBOX,
@@ -362,24 +436,21 @@ def _dropbox(link, dados):
 
 
 def _dropbox_pasta(link) -> list[dict]:
-    h = contas.cabecalho(links.DROPBOX)
-    api = "https://api.dropboxapi.com/2/"
-    raiz = _sem_barra(rede.pedir_json(api + "sharing/get_shared_link_metadata", h, {"url": link}).get("name") or "Dropbox")
-    filhos, pendentes = [], [""]
-    while pendentes and len(filhos) < LIMITE_PASTA:
-        pasta = pendentes.pop(0)
-        r = rede.pedir_json(api + "files/list_folder", h, {"path": pasta, "shared_link": {"url": link}})
-        while True:
-            for i in r.get("entries", []):
-                caminho = f"{pasta}/{i['name']}"
-                if i[".tag"] == "folder":
-                    pendentes.append(caminho)
-                elif i[".tag"] == "file":
-                    filhos.append({"link": link, "nome": i["name"], "tipo": links.DROPBOX, "subpasta": raiz + pasta,
-                                   "tamanho": i.get("size") or 0, "dados": {"dentro": caminho, "nome": i["name"]}})
-            if not r.get("has_more"):
-                break
-            r = rede.pedir_json(api + "files/list_folder/continue", h, {"cursor": r["cursor"]})
-    if not filhos:
-        raise ErroDownload("A pasta está vazia.")
-    return filhos
+    r = _pedir(DROPBOX_API + "sharing/get_shared_link_metadata", contas.cabecalho(links.DROPBOX), {"url": link})
+    return _dropbox_nivel(link, "", _sem_barra(r.get("name") or "Dropbox"))
+
+
+def _dropbox_nivel(link, pasta, caminho) -> list[dict]:
+    h, filhos = contas.cabecalho(links.DROPBOX), []
+    r = _pedir(DROPBOX_API + "files/list_folder", h, {"path": pasta, "shared_link": {"url": link}})
+    while True:
+        for i in r.get("entries", []):
+            dentro = f"{pasta}/{i['name']}"
+            if i[".tag"] == "folder":
+                filhos.append(_pasta(link, links.DROPBOX, i["name"], caminho, {"dentro": dentro}))
+            elif i[".tag"] == "file":
+                filhos.append({"link": link, "nome": i["name"], "tipo": links.DROPBOX, "subpasta": caminho,
+                               "tamanho": i.get("size") or 0, "dados": {"dentro": dentro, "nome": i["name"]}})
+        if not r.get("has_more"):
+            return filhos
+        r = _pedir(DROPBOX_API + "files/list_folder/continue", h, {"cursor": r["cursor"]})

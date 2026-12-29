@@ -168,3 +168,42 @@ def test_atualizar_fecha_o_app_mesmo_com_a_bandeja(janela, monkeypatch):
     monkeypatch.setattr(janela.fila, "encerrar", lambda: fechou.append(1))
     atualizar.JanelaAtualizacao(Versao("9.0.0", "", "", "https://x/Zuvo-9.0.0-Instalador.exe"), janela)._instalar("x.exe")
     assert abertos == [["x.exe"]] and fechou
+
+
+def test_escolher_abre_subpasta_so_quando_pedida(janela, monkeypatch):
+    from PySide6.QtCore import Qt
+
+    from baixador.core import nuvens
+    from baixador.core.fila import ESCOLHER
+    from baixador.telas.escolher import Escolher
+
+    def d(nome, em, pasta=False):
+        return {"link": "L", "nome": nome, "tipo": links.ONEDRIVE, "subpasta": em, "tamanho": 5, "pasta": pasta,
+                "dados": {"abrir": {}, "caminho": f"{em}/{nome}"} if pasta else {"item": nome}}
+    lidas = []
+
+    def listar(x):
+        lidas.append(x["nome"])
+        if len(lidas) == 1:
+            raise OSError("sem internet")
+        return [d("a.mp3", "R/Pop"), d("Sub", "R/Pop", True)]
+    monkeypatch.setattr(nuvens, "listar_dentro", listar)
+    i = Item("L", links.ONEDRIVE, "R", estado=ESCOLHER, dados={"filhos": [d("solto.txt", "R"), d("Pop", "R", True), d("Axé", "R", True)]})
+    e = Escolher(i)
+    e.open()
+    raiz = e.arvore.topLevelItem(0)
+    axe, pop = raiz.child(0), raiz.child(1)
+    assert "Axé" in axe.text(0) and not lidas
+    pop.setCheckState(0, Qt.Checked)
+    assert [x["nome"] for x in e.escolhidos()] == ["Pop"]   # marcada sem abrir: vai inteira
+    pop.setExpanded(True)
+    ate(lambda: e.aviso.isVisible())
+    assert "sem internet" in e.aviso.text() and pop.childCount() == 0
+    pop.setExpanded(True)
+    ate(lambda: pop.childCount() == 2)
+    assert [x["nome"] for x in e.escolhidos()] == ["Sub", "a.mp3"]   # abrir mantém a marca
+    pop.child(1).setCheckState(0, Qt.Unchecked)
+    assert [x["nome"] for x in e.escolhidos()] == ["Sub"] and pop.checkState(0) == Qt.PartiallyChecked
+    e._marcar(True)
+    assert raiz.checkState(0) == Qt.Checked and len(e.escolhidos()) == 4
+    e.reject()

@@ -206,3 +206,31 @@ def test_pasta_espera_a_escolha(fila, site, tmp_path, monkeypatch):
     del fila.no_horario
     ate(lambda: b.estado == PRONTO)
     assert (tmp_path / "d" / "Raiz" / "Sub" / "b.txt").read_bytes() == b"oi"
+
+
+def test_pasta_marcada_inteira(fila, site, tmp_path, monkeypatch):
+    from baixador.core import nuvens
+    from baixador.core.motor_http import Fonte
+    from baixador.core.tarefa import Expandir
+
+    def pasta(nome, em):
+        return {"link": "L", "nome": nome, "tipo": links.ONEDRIVE, "subpasta": em, "pasta": True, "tamanho": 9,
+                "dados": {"abrir": {"item": nome}, "caminho": f"{em}/{nome}"}}
+
+    def arquivo(nome, em):
+        site.arquivos[f"/{nome}"] = {"dados": nome.encode()}
+        return {"link": "L", "nome": nome, "tipo": links.ONEDRIVE, "subpasta": em, "tamanho": 5, "dados": {"item": nome}}
+    dentro = {"A": [pasta("B", "R/A"), pasta("Vazia", "R/A"), arquivo("1.txt", "R/A")], "B": [arquivo("2.txt", "R/A/B")], "Vazia": []}
+
+    def fontes(tipo, link, dados):
+        if "abrir" in dados:
+            raise Expandir(dentro[dados["abrir"]["item"]])
+        return [Fonte(site.url + "/" + dados["item"])]
+    monkeypatch.setattr(nuvens, "fontes", fontes)
+    i = Item("https://1drv.ms/f/s!A", links.ONEDRIVE, "R", estado="escolher")
+    fila.adicionar([i])
+    perguntas = []
+    fila.escolher.connect(perguntas.append)
+    fila.baixar_escolhidos(i, [pasta("A", "R")])
+    ate(lambda: len(fila.itens) == 2 and all(x.estado == PRONTO for x in fila.itens))
+    assert not perguntas and (tmp_path / "d/R/A/1.txt").exists() and (tmp_path / "d/R/A/B/2.txt").exists()

@@ -21,6 +21,7 @@ from .motor_torrent import TarefaTorrent, esquecer, gopeed
 from .motor_video import TarefaVideo
 
 ESPERA, BAIXANDO, PAUSADO, PRONTO, ERRO = "espera", "baixando", "pausado", "pronto", "erro"
+LEITURAS = 4                 # pastas de nuvem lidas ao mesmo tempo
 ESCOLHER = "escolher"        # pasta ou playlist já lida, esperando a pessoa marcar o que quer
 ALTA, NORMAL, BAIXA = 0, 1, 2
 
@@ -231,13 +232,15 @@ class Fila(QObject):
                 if i.estado == BAIXANDO and not i.ja and not self._so_lista(i) and i.id not in self._reiniciar:
                     self._reiniciar.add(i.id)
                     self.tarefas[i.id].parar()
-        for i in [i for i in self.itens if i.estado == ESPERA and i.id not in self.tarefas and self._so_lista(i)]:
+        lendo = sum(i.id in self.tarefas and self._so_lista(i) for i in self.itens)
+        for i in [i for i in self.itens if i.estado == ESPERA and i.id not in self.tarefas and self._so_lista(i)][:max(0, LEITURAS - lendo)]:
             self._iniciar(i)   # ler a lista é rápido: não espera vaga nem horário
+            lendo += 1
             mudou = True
-        vagas = config.get("simultaneos") - len(self.tarefas)
+        vagas = config.get("simultaneos") - len(self.tarefas) + lendo
         if vagas > 0:
             prontos = [i for i in self.itens if i.estado == ESPERA and i.id not in self.tarefas
-                       and i.quando <= agora and (aberto or i.ja)]
+                       and not self._so_lista(i) and i.quando <= agora and (aberto or i.ja)]
             for i in sorted(prontos, key=lambda i: i.prioridade)[:vagas]:   # sorted mantém a ordem da lista
                 self._iniciar(i)
                 mudou = True
@@ -249,7 +252,7 @@ class Fila(QObject):
 
     @staticmethod
     def _so_lista(i: Item) -> bool:
-        return not i.dados and i.tipo != links.TORRENT and links.e_pasta(i.link)
+        return bool(i.dados.get("abrir")) or not i.dados and i.tipo != links.TORRENT and links.e_pasta(i.link)
 
     def _ver_se_esvaziou(self):
         if self.tarefas:
@@ -264,7 +267,7 @@ class Fila(QObject):
         return [i for i in self.itens if i.estado == BAIXANDO]
 
     def _iniciar(self, i: Item):
-        i.estado, i.erro, i.fase, i.velocidade = BAIXANDO, "", "Conectando", 0
+        i.estado, i.erro, i.fase, i.velocidade = BAIXANDO, "", "Lendo a pasta" if self._so_lista(i) else "Conectando", 0
         if i.tipo == links.VIDEO:
             self._cota_video[i.id] = self._cota(i)
             t = TarefaVideo(i.link, i.pasta, i.id, i.formato, self._cota_video[i.id], links.e_playlist(i.link))
@@ -295,7 +298,7 @@ class Fila(QObject):
                 i.nome = t.nome
             i.baixado, i.total = max(t.baixado, i.baixado if t.fase or not t.baixado else 0), t.total or i.total
             if i.estado == BAIXANDO:
-                i.fase = t.fase or ("" if t.baixado else "Conectando")
+                i.fase = t.fase or ("" if t.baixado else "Lendo a pasta" if self._so_lista(i) else "Conectando")
                 i.velocidade = t.velocidade if t.velocidade is not None else self._medir(i, t)
         if t.vivo():
             return True
@@ -344,6 +347,8 @@ class Fila(QObject):
             i.estado = ESPERA if voltar else PAUSADO
         elif t.resultado == "html" and i.tipo == links.DIRETO:
             i.tipo, i.estado = links.VIDEO, ESPERA   # é uma página: deixa o yt-dlp procurar o vídeo
+        elif t.resultado == "expandir" and i.dados.get("abrir"):   # a pessoa já marcou esta pasta inteira
+            self._trocar_por_filhos(i, t.filhos)
         elif t.resultado == "expandir":
             i.estado, i.dados = ESCOLHER, {**i.dados, "filhos": t.filhos}
             i.nome = (t.filhos[0].get("subpasta") or "").split("/")[0] or i.nome
@@ -362,7 +367,8 @@ class Fila(QObject):
         novos = []
         for f in filhos:
             pasta = Path(base.pasta or config.get("pasta_saida"))
-            for parte in (f.get("subpasta") or "").split("/"):
+            # a subpasta espera na fila e vira os arquivos dela; o caminho completo vem com eles
+            for parte in (f.get("subpasta") or "").split("/") if not f.get("pasta") else ():
                 if parte:
                     pasta /= nome_seguro(parte, "pasta")
             novos.append(Item(f["link"], f["tipo"], f["nome"], str(pasta), base.formato, base.prioridade, base.limite,
@@ -382,8 +388,7 @@ class Fila(QObject):
     def _trocar_por_filhos(self, i: Item, filhos: list[dict]):
         pos = self.itens.index(i)
         self.itens[pos:pos + 1] = self._filhos(filhos, i)
-        self.salvar()
-        self.lista_mudou.emit()
+        self._mudou(lista=True)
 
     # ------------------------------------------------------------ sair
     def encerrar(self):

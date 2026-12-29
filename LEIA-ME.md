@@ -1,4 +1,4 @@
-# Trazo: como funciona por dentro
+# Zuvo: como funciona por dentro
 
 ## Abrir e publicar
 

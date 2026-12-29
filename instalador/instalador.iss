@@ -2,7 +2,7 @@
 ; O nome e a versão vêm de baixador\__init__.py (passados como /DAppName e /DAppVersion).
 
 #ifndef AppName
-  #define AppName "Trazo"
+  #define AppName "Zuvo"
 #endif
 #ifndef AppVersion
   #define AppVersion "0.0.0"

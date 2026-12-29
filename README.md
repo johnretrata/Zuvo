@@ -1,5 +1,5 @@
-<p align="center"><img src="assets/icone.png" width="128" alt="Trazo"></p>
-<h1 align="center">Trazo</h1>
+<p align="center"><img src="assets/icone.png" width="128" alt="Zuvo"></p>
+<h1 align="center">Zuvo</h1>
 <p align="center">Gerenciador de downloads leve para Windows, em português.<br>
 Idealizado por <a href="https://github.com/johnretrata"><b>@johnretrata</b></a></p>
 <p align="center"><a href="../../releases/latest"><b>⬇ Baixar</b></a></p>

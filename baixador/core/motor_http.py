@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import socket
+import sys
 import threading
 import urllib.error
 from dataclasses import dataclass, field
@@ -395,9 +396,19 @@ def _escrever(f, dados):
 
 def _derrubar(resp):
     try:
-        resp.fp.raw._sock.shutdown(socket.SHUT_RDWR)
-    except (AttributeError, OSError, ValueError):
+        sock = resp.fp.raw._sock
+    except (AttributeError, ValueError):
+        return
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except (OSError, ValueError):
         pass
+    if sys.platform == "win32":   # aqui o shutdown não acorda quem já está esperando dados: só fechar o socket acorda
+        try:
+            if (fd := sock.detach()) != -1:
+                socket.close(fd)
+        except OSError:
+            pass
 
 
 _trava_nomes = threading.Lock()

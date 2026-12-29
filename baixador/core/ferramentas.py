@@ -19,10 +19,13 @@ EXT = ".exe" if sys.platform == "win32" else ""
 PASTA = pasta_dados() / "ferramentas"
 
 _GOPEED = "2.0.0"
+_FFMPEG = "9.1"
 # nome -> (endereço, arquivos a tirar do .zip ou None se já é o programa, tamanho aproximado, sha256 se a versão é fixa)
 ORIGENS = {
     "yt-dlp": ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe", None, "18 MB", ""),
-    "ffmpeg": ("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", ("ffmpeg.exe", "ffprobe.exe"), "100 MB", ""),
+    # mesmo autor do gyan.dev, que entregava só ~40 KB/s
+    "ffmpeg": (f"https://github.com/GyanD/codexffmpeg/releases/download/{_FFMPEG}/ffmpeg-{_FFMPEG}-essentials_build.zip",
+               ("ffmpeg.exe", "ffprobe.exe"), "120 MB", "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"),
     "deno": ("https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip", ("deno.exe",), "45 MB", ""),
     "rclone": ("https://downloads.rclone.org/rclone-current-windows-amd64.zip", ("rclone.exe",), "25 MB", ""),
     "gopeed": (f"https://github.com/GopeedLab/gopeed/releases/download/v{_GOPEED}/gopeed-web-v{_GOPEED}-windows-amd64.zip",

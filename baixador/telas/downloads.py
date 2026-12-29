@@ -180,7 +180,7 @@ class Downloads(Tela):
                              for a in arquivos])
 
     def oferecer(self, achados):
-        """Mostra a faixa azul com os links copiados."""
+        """Mostra a faixa verde com os links copiados."""
         self._links_clipe = achados
         self.lb_clipe.setText(tr("Link copiado: {l}", l=achados[0][:90]) if len(achados) == 1
                               else tr("{n} links copiados", n=len(achados)))

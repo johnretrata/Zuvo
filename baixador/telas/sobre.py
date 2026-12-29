@@ -29,7 +29,7 @@ class Sobre(Tela):
         info = QLabel(f"<span style='font-size:14pt; font-weight:600'>{APP_NOME}</span> "
                       f"<span style='color:#9aa3b2'>{tr('versão {v}', v=APP_VERSAO)}</span><br>"
                       f"{tr(APP_SLOGAN)}. {tr('Idealizado por')} <b>{APP_IDEALIZADOR}</b>.<br>"
-                      f"<a style='color:#6a9dff' href='{LINK_GITHUB}'>{tr('Código no GitHub')}</a> · {tr('licença MIT')}")
+                      f"<a style='color:#1eb664' href='{LINK_GITHUB}'>{tr('Código no GitHub')}</a> · {tr('licença MIT')}")
         info.setOpenExternalLinks(True)
         self._busca = None
         self.b_buscar = botao(tr("Buscar atualizações"), self._buscar)
@@ -43,7 +43,7 @@ class Sobre(Tela):
             QLabel("<b>☕ " + tr("Apoie o projeto") + "</b>"), None, botao(tr("Pix (LivePix)"), lambda: abrir(LINK_PIX)),
             botao(tr("Ko-fi (cartão / PayPal)"), lambda: abrir(LINK_KOFI)),
             botao(tr("Contar um problema ou ideia"), lambda: abrir(LINK_GITHUB + "/issues/new")))))
-        a = "<a style='color:#6a9dff' href='https://"
+        a = "<a style='color:#1eb664' href='https://"
         creditos = QLabel(
             "<b>" + tr("Feito com") + "</b><br>"
             f"{a}www.qt.io/qt-for-python'>PySide6 (Qt)</a> (LGPLv3) · {a}github.com/yt-dlp/yt-dlp'>yt-dlp</a> (Unlicense) · "

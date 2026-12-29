@@ -1,7 +1,7 @@
 """Ícones das ferramentas, desenhados por código no mesmo estilo do ícone do app.
 
 Cada ferramenta ganha um "azulejo" arredondado (o mesmo formato do ícone do app) com um degradê
-tirado das cores da marca (azul -> violeta -> rosa) e um desenho branco de traço único por cima.
+tirado das cores da marca (verde -> esmeralda -> petróleo) e um desenho branco de traço único por cima.
 Assim todos os ícones têm a mesma cara, não dependem de emoji e ficam iguais em qualquer Windows.
 
 Para uma ferramenta nova: escreva uma função _desenho_xxx(p) aqui, coloque em DESENHOS e use
@@ -17,10 +17,10 @@ BRANCO = QColor(255, 255, 255)
 
 # Par de cores (início, fim) de cada azulejo, andando pelo degradê da marca.
 CORES = {
-    "baixar": ("#3b82f6", "#4f6af0"),
-    "historico": ("#4f6af0", "#6d4ff0"),
-    "nuvem": ("#6d4ff0", "#a035c0"),
-    "config": ("#a035c0", "#db2777"),
+    "baixar": ("#35b865", "#1f9f63"),
+    "historico": ("#1f9f63", "#118a68"),
+    "nuvem": ("#118a68", "#0d7a6f"),
+    "config": ("#0d7a6f", "#0b6474"),
     "sobre": ("#4a5160", "#353a46"),
 }
 CORES_PADRAO = ("#4a5160", "#353a46")
@@ -121,7 +121,7 @@ def desenhar_icone_ferramenta(nome: str, lado: int) -> QPixmap:
     luz.setColorAt(0.5, QColor(255, 255, 255, 0))
     p.setBrush(luz)
     p.drawPath(forma)
-    # contorno fino, para o azulejo não sumir quando o item está selecionado (fundo azul)
+    # contorno fino, para o azulejo não sumir quando o item está selecionado (fundo verde)
     p.setBrush(Qt.NoBrush)
     p.setPen(QPen(QColor(255, 255, 255, 45), 24.0 / lado))
     p.drawPath(_squircle(QRectF(0.5 * 24 / lado, 0.5 * 24 / lado, 24 - 24 / lado, 24 - 24 / lado)))

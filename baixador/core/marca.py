@@ -9,9 +9,9 @@ from .. import APP_IDEALIZADOR, APP_NOME, APP_SLOGAN, APP_VERSAO
 from . import tema
 from .idioma import tr
 
-COR_A = QColor("#3b82f6")
-COR_B = QColor("#7c3aed")
-COR_C = QColor("#db2777")
+COR_A = QColor("#3cc46b")
+COR_B = QColor("#0f9d6e")
+COR_C = QColor("#0b6b74")
 
 
 def _squircle(r: QRectF, k=0.235):
@@ -44,11 +44,11 @@ def desenhar_icone(lado: int) -> QPixmap:
 
     # sombra suave embaixo
 
-    # fundo em degradê azul -> violeta -> rosa
+    # fundo em degradê verde -> esmeralda -> petróleo
     g = QLinearGradient(QPointF(40, 20), QPointF(470, 500))
-    g.setColorAt(0.0, QColor("#3b82f6"))
-    g.setColorAt(0.55, QColor("#7c3aed"))
-    g.setColorAt(1.0, QColor("#db2777"))
+    g.setColorAt(0.0, QColor("#3cc46b"))
+    g.setColorAt(0.55, QColor("#0f9d6e"))
+    g.setColorAt(1.0, QColor("#0b6b74"))
     p.setPen(Qt.NoPen)
     p.setBrush(g)
     p.drawPath(forma)
@@ -83,7 +83,7 @@ def desenhar_icone(lado: int) -> QPixmap:
         p.save()
         p.translate(0, 10)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(40, 10, 90, 70), largura, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setPen(QPen(QColor(5, 60, 50, 70), largura, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         p.drawPath(seta())
         p.restore()
     p.setBrush(Qt.NoBrush)

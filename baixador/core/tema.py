@@ -1,6 +1,6 @@
 """Visual do app (tema escuro). Mude as cores aqui para mudar o app inteiro."""
 
-DESTAQUE = "#4f8cff"
+DESTAQUE = "#1ba45b"
 FUNDO = "#16181d"
 PAINEL = "#1f232b"
 BORDA = "#2c313c"
@@ -51,7 +51,7 @@ QFrame#cartao {{ background: {PAINEL}; border: 1px solid {BORDA}; border-radius:
 QLabel#zona {{
     border: 2px dashed {BORDA}; border-radius: 10px; color: {TEXTO_SUAVE}; padding: 12px;
 }}
-QLabel#zona[ativa="true"] {{ border-color: {DESTAQUE}; color: {TEXTO}; background: #1d2840; }}
+QLabel#zona[ativa="true"] {{ border-color: {DESTAQUE}; color: {TEXTO}; background: #152e20; }}
 QFrame#aviso {{ background: #3a2f12; border: 1px solid #6b5520; border-radius: 10px; }}
 
 QLineEdit, QComboBox {{
@@ -68,8 +68,8 @@ QPushButton {{
 QPushButton:hover {{ background: #3a404d; }}
 QPushButton:disabled {{ color: #5c6370; background: #22262e; }}
 QPushButton#primario {{ background: {DESTAQUE}; color: white; font-weight: 600; }}
-QPushButton#primario:hover {{ background: #6a9dff; }}
-QPushButton#primario:disabled {{ background: #2a3a5c; color: #7d8aa5; }}
+QPushButton#primario:hover {{ background: #1eb664; }}
+QPushButton#primario:disabled {{ background: #1e412f; color: #66947b; }}
 
 QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 4px; border: 1px solid {BORDA}; background: {FUNDO}; }}
 QCheckBox::indicator:checked {{ background: {DESTAQUE}; border-color: {DESTAQUE}; image: url("@marca"); }}
@@ -79,7 +79,7 @@ QTableWidget {{
     alternate-background-color: #232833;
 }}
 QTableWidget::item {{ padding: 6px; border: none; }}
-QTableWidget::item:selected {{ background: #2a3550; }}
+QTableWidget::item:selected {{ background: #1f3b2c; }}
 QHeaderView::section {{
     background: {PAINEL}; color: {TEXTO_SUAVE}; border: none; border-bottom: 1px solid {BORDA};
     border-right: 1px solid {BORDA}; padding: 8px 6px; font-size: 9pt;
@@ -98,7 +98,7 @@ QToolTip {{ background: {PAINEL}; border: 1px solid {BORDA}; padding: 6px; }}
 
 QTableView {{
     background: {PAINEL}; border: 1px solid {BORDA}; border-radius: 12px; gridline-color: transparent;
-    alternate-background-color: #232833; selection-background-color: #2a3550; selection-color: {TEXTO}; outline: 0;
+    alternate-background-color: #232833; selection-background-color: #1f3b2c; selection-color: {TEXTO}; outline: 0;
 }}
 QTreeWidget {{
     background: {PAINEL}; border: 1px solid {BORDA}; border-radius: 12px; outline: 0; padding: 4px;
@@ -106,10 +106,10 @@ QTreeWidget {{
 QTreeWidget::item {{ padding: 5px 4px; border-radius: 6px; }}
 QTreeView::indicator {{ width: 16px; height: 16px; border-radius: 4px; border: 1px solid {TEXTO_SUAVE}; background: {FUNDO}; }}
 QTreeView::indicator:checked {{ background: {DESTAQUE}; border-color: {DESTAQUE}; image: url("@marca"); }}
-QTreeView::indicator:indeterminate {{ background: #2a3a5c; border-color: {DESTAQUE}; }}
-QTreeWidget::item:selected {{ background: #2a3550; color: {TEXTO}; }}
+QTreeView::indicator:indeterminate {{ background: #1e412f; border-color: {DESTAQUE}; }}
+QTreeWidget::item:selected {{ background: #1f3b2c; color: {TEXTO}; }}
 QHeaderView {{ background: transparent; }}
-QFrame#clipe {{ background: #1d2840; border: 1px solid {DESTAQUE}; border-radius: 10px; }}
+QFrame#clipe {{ background: #152e20; border: 1px solid {DESTAQUE}; border-radius: 10px; }}
 QSpinBox, QTimeEdit, QDateTimeEdit {{
     background: {FUNDO}; border: 1px solid {BORDA}; border-radius: 8px; padding: 6px 8px;
     selection-background-color: {DESTAQUE};

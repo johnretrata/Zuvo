@@ -4,6 +4,7 @@
 Idealizado por <a href="https://github.com/johnretrata"><b>@johnretrata</b></a></p>
 <p align="center"><a href="../../releases/latest"><b>⬇ Baixar</b></a></p>
 <p align="center"><img src="docs/downloads.png" width="820" alt="Tela de downloads"></p>
+<p align="center"><img src="docs/escolher.png" width="620" alt="Escolha dos arquivos de uma pasta de nuvem"></p>
 
 ## O que faz
 

@@ -69,6 +69,21 @@ def pedir_json(url: str, cabecalhos=None, dados=None, timeout=30, metodo=None):
     return json.loads(corpo) if corpo.strip() else {}
 
 
+def ultima_do_github(repo: str, fim: str) -> tuple[str, str]:
+    """(endereço, sha256) do arquivo da Release mais recente cujo nome termina em `fim`. O sha256 é calculado pelo GitHub."""
+    for a in pedir_json(f"https://api.github.com/repos/{repo}/releases/latest").get("assets", []):
+        if a.get("name", "").endswith(fim):
+            return a["browser_download_url"], sha_do_github(a)
+    raise OSError(f"a versão mais recente de {repo} não tem o arquivo esperado")
+
+
+def sha_do_github(arquivo: dict) -> str:
+    tipo, _, valor = (arquivo.get("digest") or "").partition(":")
+    if tipo != "sha256" or not re.fullmatch(r"[0-9a-f]{64}", valor):
+        raise OSError("o GitHub não informou o código de conferência do arquivo; nada foi baixado")
+    return valor
+
+
 def nome_da_resposta(cabecalho: str | None) -> str:
     """Nome que veio no Content-Disposition (aceita filename*=UTF-8'' e filename=)."""
     if not cabecalho:

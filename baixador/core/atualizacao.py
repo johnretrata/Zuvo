@@ -3,13 +3,13 @@
 import re
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import APP_NOME, APP_VERSAO, LINK_GITHUB
 from .config import config, modo_portatil
-from .ferramentas import _baixar
-from .rede import pedir_json
+from .ferramentas import _baixar, conferir
+from .rede import pedir_json, sha_do_github
 
 URL_API = LINK_GITHUB.replace("https://github.com/", "https://api.github.com/repos/") + "/releases/latest"
 
@@ -21,6 +21,7 @@ class Versao:
     pagina: str           # página da Release no GitHub
     instalador: str = ""  # link direto do .exe
     portatil: str = ""    # link direto do .zip
+    arquivo: dict = field(default_factory=dict)   # dados do instalador no GitHub, com o sha256
 
     @property
     def mais_nova(self) -> bool:
@@ -41,7 +42,7 @@ def buscar(timeout=10) -> Versao:
     for a in dados.get("assets", []):
         nome = a.get("name", "").lower()
         if nome.endswith(".exe") and "instalador" in nome:
-            v.instalador = a.get("browser_download_url", "")
+            v.instalador, v.arquivo = a.get("browser_download_url", ""), a
         elif nome.endswith(".zip") and "portatil" in nome:
             v.portatil = a.get("browser_download_url", "")
     return v
@@ -69,6 +70,12 @@ def pode_instalar_sozinho(v: Versao) -> bool:
 def baixar_instalador(v: Versao, progresso=None) -> Path:
     destino = Path(tempfile.gettempdir()) / f"{APP_NOME}-{v.numero}-Instalador.exe"
     temp = destino.with_suffix(".part")
+    sha = sha_do_github(v.arquivo)
     _baixar(v.instalador, temp, progresso)
+    try:
+        conferir(temp, sha, APP_NOME)   # só abre um instalador igual ao que está na Release
+    except OSError:
+        temp.unlink(missing_ok=True)
+        raise
     temp.replace(destino)
     return destino

@@ -19,6 +19,9 @@ from .motor_http import Fonte
 from .tarefa import ErroDownload, Expandir
 
 REMOTOS = {links.DRIVE: ("gdrive", "drive"), links.ONEDRIVE: ("onedrive", "onedrive"), links.DROPBOX: ("dropbox", "dropbox")}
+# o app só lê. O Dropbox fica de fora: o rclone não deixa pedir só leitura
+SO_LEITURA = {links.DRIVE: ["scope=drive.readonly"],
+              links.ONEDRIVE: ["access_scopes=Files.Read Files.Read.All Sites.Read.All offline_access"]}
 DRIVE_API = "https://www.googleapis.com/drive/v3/files"
 DROPBOX_API = "https://api.dropboxapi.com/2/"
 GRAPH = "https://graph.microsoft.com/v1.0"
@@ -68,12 +71,19 @@ class Contas:
         c = self.config().get(nome, {})
         return c.get("type") == backend and bool(c.get("token"))
 
+    def pode_escrever(self, tipo: str) -> bool:
+        """A permissão guardada vai além da leitura? (contas conectadas antes da 0.2.2, ou por outro programa)"""
+        c = self.config().get(REMOTOS[tipo][0], {})
+        if tipo == links.DRIVE:
+            return "readonly" not in c.get("scope", "")
+        return tipo == links.DROPBOX or "Write" in c.get("access_scopes", "Write")
+
     def conectar(self, tipo: str):
         """Abre o navegador para o login. Demora o quanto a pessoa demorar (até 5 minutos)."""
         nome, backend = REMOTOS[tipo]
         if self.config(novo=True).get(nome, {}).get("type") not in (None, backend):
             raise ErroDownload(f"O rclone deste computador já tem uma conta “{nome}” de outro tipo.")
-        extras = ["scope=drive.readonly"] if tipo == links.DRIVE else []
+        extras = SO_LEITURA.get(tipo, [])
         try:
             try:
                 self._rclone("config", "create", nome, backend, *extras, timeout=300)

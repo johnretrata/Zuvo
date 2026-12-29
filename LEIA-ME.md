@@ -10,6 +10,14 @@ O nome do app fica em `APP_NOME`, em `baixador\__init__.py`.
 
 Onde ficam os dados: na versão instalada, em `%LOCALAPPDATA%\<nome do app>`; na portátil, na pasta do app.
 
+## Cuidados que não podem se perder
+
+- Contas de nuvem com a menor permissão possível (`SO_LEITURA`, em `core/nuvens.py`). Nada no app escreve ou apaga na nuvem.
+- Nenhum programa ou instalador baixado é usado sem conferir o SHA-256. `testes/test_seguranca.py` garante isso.
+- Logins nunca vão para o GitHub (`.gitignore`) nem aparecem em mensagens.
+- Nada é instalado no Windows, nenhum arquivo existente é sobrescrito, e desinstalar mantém configurações e downloads.
+- O app abre sem administrador, e atualizar pode ser desligado.
+
 ## Quem baixa o quê
 
 | Tipo | Motor |

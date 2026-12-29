@@ -27,7 +27,14 @@ Em [Releases](../../releases/latest), baixe um dos dois:
 
 Quando for preciso, o app oferece baixar yt-dlp, FFmpeg, Deno, rclone e Gopeed com um clique. Nada disso é instalado no Windows.
 
-O Windows pode mostrar **"O Windows protegeu o computador"**, porque o app ainda não tem assinatura digital paga. Clique em **Mais informações** e em **Executar assim mesmo**.
+O Windows pode mostrar **"O Windows protegeu o computador"**, porque o app é novo e ainda não tem assinatura digital paga; não significa que há algo errado. Clique em **Mais informações** e depois em **Executar assim mesmo**. Se o navegador bloquear o download, abra o menu do download e escolha **Manter**.
+
+## Segurança e privacidade
+
+- **Só leitura** no Google Drive e no OneDrive. No Dropbox, o login do rclone pede também escrita, mas o app nunca altera nem apaga nada nas suas contas.
+- Os logins ficam **só no seu computador**, na configuração do rclone. O app não vê a sua senha: você entra pelo navegador.
+- Os programas extras vêm dos repositórios oficiais, e cada download é **conferido por SHA-256** antes de ser usado. A atualização do próprio app também.
+- Sem propaganda, cadastro ou coleta de dados. O app só consulta o GitHub para avisar de versão nova, e você pode desligar isso.
 
 ## Para quem desenvolve
 

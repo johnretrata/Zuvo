@@ -64,7 +64,7 @@ class Nuvens(Tela):
         if not ferramentas.localizar("rclone"):
             self._mostrar({})
             return
-        self._rodar(lambda _: {t: contas.conectada(t) for t in TIPOS}, self._mostrar)
+        self._rodar(lambda _: {t: (2 if contas.pode_escrever(t) else 1) if contas.conectada(t) else 0 for t in TIPOS}, self._mostrar)
 
     def _mostrar(self, conectadas):
         self.conectadas = conectadas
@@ -75,7 +75,11 @@ class Nuvens(Tela):
         conectadas = getattr(self, "conectadas", {})
         for t in TIPOS:
             ok = conectadas.get(t)
-            self.lb[t].setText(f"<span style='color:{tema.OK}'>● {tr('Conectada')}</span>" if ok
+            leitura = tr("só leitura") if ok == 1 else tr("leitura e escrita")
+            self.lb[t].setToolTip("" if ok != 2 or t == links.DROPBOX else tr(
+                "O app só lê, mas esta conta foi conectada com permissão de escrita.\nPara reduzir: Desconectar e Conectar de novo."))
+            self.lb[t].setText(f"<span style='color:{tema.OK}'>● {tr('Conectada')}</span>"
+                               f"<span style='color:{tema.TEXTO_SUAVE}'> · {leitura}</span>" if ok
                                else f"<span style='color:{tema.TEXTO_SUAVE}'>○ {tr('Não conectada')}</span>")
             self.b_conta[t].setText(tr("Desconectar") if ok else tr("Conectar"))
             self.b_conta[t].setEnabled(tem and not self._ocupado)
@@ -111,6 +115,10 @@ class Nuvens(Tela):
             if self.tipo == tipo:
                 self.arvore.clear()
             self._rodar(lambda _: contas.desconectar(tipo), lambda _: self.verificar())
+            return
+        if tipo == links.DROPBOX and QMessageBox.question(self, tr("Conectar"), tr(
+                "O Dropbox vai mostrar um pedido de leitura e escrita: o rclone, que faz o login, não oferece só leitura.\n"
+                "O app apenas lê e baixa: nunca altera nem apaga nada na sua conta. Continuar?")) != QMessageBox.Yes:
             return
         self._rodar(lambda _: contas.conectar(tipo), lambda _: self.verificar(),
                     tr("O navegador vai abrir: entre na sua conta e clique em permitir. Esperando…"))

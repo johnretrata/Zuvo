@@ -16,5 +16,6 @@ dados.db*
 
 # nunca enviar logins
 *.conf
+*.conf.*
 *.token
 .env

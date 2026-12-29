@@ -15,6 +15,7 @@ from . import agenda, links, nuvens
 from .banco import Banco
 from .config import config
 from .formatos import nome_seguro
+from .idioma import tr
 from .limite import Limitador
 from .motor_http import Fonte, TarefaHttp, apagar_parciais
 from .motor_torrent import TarefaTorrent, esquecer, gopeed
@@ -41,6 +42,7 @@ class Item:
     baixado: int = 0
     total: int | None = None
     erro: str = ""
+    falta: bool = False          # o erro foi a falta de um programa: tenta de novo quando ele chegar
     arquivo: str = ""
     parte: str = ""
     gopeed: str = ""
@@ -356,8 +358,9 @@ class Fila(QObject):
             self.escolher.emit(i)
         else:
             i.estado = ERRO
-            i.erro = t.erro or ("Este link não é público. Conecte a sua conta em Nuvens e tente de novo."
-                                if t.resultado == "html" else "Erro desconhecido.")
+            i.falta = t.falta
+            i.erro = t.erro or (tr("Este link não é público. Conecte a sua conta em Nuvens e tente de novo.")
+                                if t.resultado == "html" else tr("Erro desconhecido."))
             self.banco.registrar(time.time(), i.nome, i.link, i.tipo, i.baixado, "", "erro", i.erro)
             self.falhou.emit(i)
         self._suja = True

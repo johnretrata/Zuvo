@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/icone.png" width="128" alt="Zuvo"></p>
 <h1 align="center">Zuvo</h1>
-<p align="center">Gerenciador de downloads leve para Windows, em português.<br>
+<p align="center">Gerenciador de downloads leve para Windows, em português, inglês e espanhol.<br>
 Idealizado por <a href="https://github.com/johnretrata"><b>@johnretrata</b></a></p>
 <p align="center"><a href="../../releases/latest"><b>⬇ Baixar</b></a></p>
 <p align="center"><img src="docs/downloads.png" width="820" alt="Tela de downloads"></p>

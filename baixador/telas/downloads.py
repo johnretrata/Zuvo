@@ -76,7 +76,7 @@ class Downloads(Tela):
         self.cb_prioridade.setCurrentIndex(1)
         self.ck_quando = QCheckBox(tr("Agendar para"))
         self.dt = QDateTimeEdit(QDateTime.currentDateTime().addSecs(3600))
-        self.dt.setDisplayFormat("dd/MM HH:mm")
+        self.dt.setDisplayFormat(tr("dd/MM HH:mm"))
         self.dt.setEnabled(False)
         self.ck_quando.toggled.connect(self._alternar_agendar)
         self.btn_add = botao(tr("Adicionar"), self._adicionar, primario=True)
@@ -201,7 +201,7 @@ class Downloads(Tela):
 
     def _tentar_de_novo(self):
         self.checar_ferramentas()
-        self.fila.continuar([i for i in self.fila.itens if i.estado == f.ERRO and i.erro.startswith("Falta o")])
+        self.fila.continuar([i for i in self.fila.itens if i.estado == f.ERRO and (i.falta or i.erro.startswith("Falta o"))])
 
     # ------------------------------------------------------------ lista
     def _alvo(self):
@@ -314,7 +314,7 @@ class Downloads(Tela):
         d = QDialog(self)
         d.setWindowTitle(tr("Agendar"))
         dt = QDateTimeEdit(QDateTime.currentDateTime().addSecs(3600))
-        dt.setDisplayFormat("dd/MM/yyyy HH:mm")
+        dt.setDisplayFormat(tr("dd/MM/yyyy HH:mm"))
         dt.setMinimumDateTime(QDateTime.currentDateTime())
         b = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         b.accepted.connect(d.accept)

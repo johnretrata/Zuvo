@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 from .config import pasta_app, pasta_dados
+from .idioma import tr
 from .rede import abrir, ultima_do_github
 
 EXT = ".exe" if sys.platform == "win32" else ""
@@ -58,13 +59,13 @@ def _baixar(url: str, destino: Path, progresso=None):
             if progresso:
                 progresso(int(feito * 100 / total) if total else 0, feito, total)
     if total and feito != total:
-        raise OSError("o download terminou incompleto")
+        raise OSError(tr("o download terminou incompleto"))
 
 
 def conferir(arquivo: Path, sha: str, nome: str):
     with open(arquivo, "rb") as f:
         if hashlib.file_digest(f, "sha256").hexdigest() != sha:
-            raise OSError(f"o arquivo do {nome} não confere com o original; nada foi instalado")
+            raise OSError(tr("o arquivo do {nome} não confere com o original; nada foi instalado", nome=nome))
 
 
 def baixar(nome: str, progresso=None) -> Path:
@@ -89,7 +90,7 @@ def baixar(nome: str, progresso=None) -> Path:
                         shutil.copyfileobj(origem, saida)
                     achados.add(curto)
         if achados != set(membros):
-            raise OSError(f"o pacote do {nome} veio sem os arquivos esperados")
+            raise OSError(tr("o pacote do {nome} veio sem os arquivos esperados", nome=nome))
         for curto in achados:
             os.replace(Path(tmp) / curto, PASTA / curto)
     return final

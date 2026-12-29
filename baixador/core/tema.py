@@ -126,6 +126,7 @@ QMenu::item:disabled {{ color: #5c6370; }}
 QMenu::separator {{ height: 1px; background: {BORDA}; margin: 5px 8px; }}
 QComboBox::drop-down {{ border: none; width: 24px; }}
 QComboBox::down-arrow {{ image: url("@baixo"); width: 10px; height: 10px; }}
+QComboBox#idioma::down-arrow {{ image: none; }}
 QSpinBox::up-button, QTimeEdit::up-button, QDateTimeEdit::up-button,
 QSpinBox::down-button, QTimeEdit::down-button, QDateTimeEdit::down-button {{ border: none; background: transparent; width: 20px; }}
 QSpinBox::up-arrow, QTimeEdit::up-arrow, QDateTimeEdit::up-arrow {{ image: url("@cima"); width: 9px; height: 9px; }}

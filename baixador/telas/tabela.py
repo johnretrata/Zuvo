@@ -50,7 +50,7 @@ def texto_status(i, no_horario=True) -> str:
     if i.estado == f.PAUSADO:
         return tr("Pausado") + (f" · {p:.0f}%" if (p := porcentagem(i)) else "")
     if i.quando > time.time():
-        return tr("Agendado: ") + datetime.fromtimestamp(i.quando).strftime("%d/%m %H:%M")
+        return tr("Agendado: ") + datetime.fromtimestamp(i.quando).strftime(tr("%d/%m %H:%M"))
     if not no_horario and not i.ja:
         return tr("Esperando o horário")
     return tr("Na fila")

@@ -9,6 +9,7 @@ from email.message import Message
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from .. import APP_NOME, APP_VERSAO
+from .idioma import tr
 
 AGENTE = f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) {APP_NOME}/{APP_VERSAO}"
 _SENSIVEIS = ("authorization", "cookie", "dropbox-api-arg", "x-goog-drive-resource-keys")
@@ -38,7 +39,7 @@ def preparar(url: str) -> tuple[str, dict]:
     """Corrige espaços e acentos do endereço e tira usuário:senha para o cabeçalho."""
     p = urlsplit(url.strip())
     if p.scheme.lower() not in ("http", "https") or not p.hostname:
-        raise ValueError("endereço inválido")
+        raise ValueError(tr("endereço inválido"))
     host = p.hostname if ":" not in p.hostname else f"[{p.hostname}]"
     if not host.isascii():
         host = host.encode("idna").decode()
@@ -74,13 +75,13 @@ def ultima_do_github(repo: str, fim: str) -> tuple[str, str]:
     for a in pedir_json(f"https://api.github.com/repos/{repo}/releases/latest").get("assets", []):
         if a.get("name", "").endswith(fim):
             return a["browser_download_url"], sha_do_github(a)
-    raise OSError(f"a versão mais recente de {repo} não tem o arquivo esperado")
+    raise OSError(tr("a versão mais recente de {repo} não tem o arquivo esperado", repo=repo))
 
 
 def sha_do_github(arquivo: dict) -> str:
     tipo, _, valor = (arquivo.get("digest") or "").partition(":")
     if tipo != "sha256" or not re.fullmatch(r"[0-9a-f]{64}", valor):
-        raise OSError("o GitHub não informou o código de conferência do arquivo; nada foi baixado")
+        raise OSError(tr("o GitHub não informou o código de conferência do arquivo; nada foi baixado"))
     return valor
 
 

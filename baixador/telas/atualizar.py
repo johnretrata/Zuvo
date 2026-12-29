@@ -129,7 +129,7 @@ class JanelaAtualizacao(QDialog):
         self.accept()
         janela = self.parent().window() if self.parent() else None
         if janela:
-            janela.close()   # pergunta antes se tiver algo rodando
+            janela.sair()   # fecha de verdade: na bandeja, o instalador encontraria o app aberto
         else:
             QApplication.quit()
 

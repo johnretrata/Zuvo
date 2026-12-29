@@ -2,7 +2,7 @@
 
 APP_NOME = "Zuvo"
 APP_SLOGAN = "Gerenciador de downloads leve"
-APP_VERSAO = "0.1.1"
+APP_VERSAO = "0.2.0"
 APP_IDEALIZADOR = "@johnretrata"
 
 LINK_GITHUB = f"https://github.com/johnretrata/{APP_NOME}"

@@ -144,3 +144,38 @@ def test_onedrive_endereco_da_pagina(api):
         pegar(links.ONEDRIVE, link)
     assert links.ler_onedrive("https://onedrive.live.com/?id=ABCDEF12345%21678&cid=ABCDEF12345")["caminho"] == "items/ABCDEF12345!678"
     assert links.ler_onedrive("https://onedrive.live.com/?authkey=x&id=ABCDEF12345%21678") is None
+
+
+def test_dropbox_pasta(api):
+    link = "https://www.dropbox.com/scl/fo/abc/xyz?rlkey=k&dl=0"
+    with pytest.raises(Expandir) as e:   # sem conta: só a pasta inteira
+        pegar(links.DROPBOX, link)
+    zip_, = e.value.filhos
+    assert zip_["dados"] == {"zip": True, "sem_conta": True}
+    assert next(nuvens.fontes(links.DROPBOX, link, zip_["dados"])).url.endswith("rlkey=k&dl=1")
+    api.conectadas = {links.DROPBOX}
+    api.respostas = {"get_shared_link_metadata": {"name": "Músicas"}, "list_folder/continue": {"entries": [], "has_more": False},
+                     "files/list_folder": [
+        {"entries": [{".tag": "folder", "name": "Sub"}, {".tag": "file", "name": "a.mp3", "size": 5}], "has_more": True, "cursor": "c"},
+        {"entries": [{".tag": "file", "name": "b.mp3", "size": 7}], "has_more": False}]}
+    with pytest.raises(Expandir) as e:
+        pegar(links.DROPBOX, link)
+    a, b = e.value.filhos
+    assert (a["subpasta"], b["subpasta"], b["tamanho"]) == ("Músicas", "Músicas/Sub", 7)
+    assert [p[2]["path"] for p in api.pedidos if p[0].endswith("list_folder")] == ["", "/Sub"]
+    f, = pegar(links.DROPBOX, link, b["dados"])
+    assert json.loads(f.cabecalhos["Dropbox-API-Arg"]) == {"url": link, "path": "/Sub/b.mp3"}
+    api.respostas = {}
+    with pytest.raises(Expandir) as e:   # a conta não conseguiu listar
+        pegar(links.DROPBOX, link)
+    assert e.value.filhos[0]["dados"] == {"zip": True, "sem_conta": False}
+
+
+def test_reconhece_pastas():
+    for l in (f"https://drive.google.com/drive/folders/{ID}", "https://1drv.ms/f/s!AbC", "https://x-my.sharepoint.com/:f:/g/a/E?e=1",
+              "https://onedrive.live.com/shared?id=%2Fpersonal%2F0123456789abcdef%2FDocuments%2FX&ithint=folder",
+              "https://www.dropbox.com/scl/fo/a/b?rlkey=k", "https://www.youtube.com/playlist?list=PL1"):
+        assert links.e_pasta(l), l
+    for l in (f"https://drive.google.com/file/d/{ID}/view", "https://1drv.ms/v/s!AbC", "https://www.dropbox.com/scl/fi/a/b.zip",
+              "https://a.com/f/x.zip", "https://youtu.be/abc"):
+        assert not links.e_pasta(l), l

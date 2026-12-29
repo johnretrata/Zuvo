@@ -123,3 +123,48 @@ def test_segunda_abertura_manda_o_link(tmp_path):
         assert p.poll() is None
     finally:
         p.kill()
+
+
+def test_escolher_arquivos_da_pasta(janela):
+    from PySide6.QtCore import Qt
+
+    from baixador.core.fila import ESCOLHER
+    filhos = [{"link": "https://1drv.ms/f/x", "nome": n, "tipo": links.ONEDRIVE, "subpasta": p, "tamanho": 10, "dados": {"item": n}}
+              for n, p in (("a.mp3", "Karaoke"), ("b.mp3", "Karaoke/Rock"), ("c.mp3", "Karaoke/Rock"), ("d.txt", "Karaoke/Letras"))]
+    i = Item("https://1drv.ms/f/x", links.ONEDRIVE, "Karaoke", estado=ESCOLHER, dados={"filhos": filhos})
+    d = janela.downloads
+    janela.fila.adicionar([i])
+    assert d.b_escolher.isVisibleTo(d)
+    janela.fila.escolher.emit(i)
+    e = d._dialogo
+    assert e.isVisible() and not e.b_baixar.isEnabled() and not e.escolhidos()
+    raiz = e.arvore.topLevelItem(0)
+    rock = next(raiz.child(n) for n in range(raiz.childCount()) if "Rock" in raiz.child(n).text(0))
+    rock.setCheckState(0, Qt.Checked)   # marcar a pasta marca o que está dentro
+    assert [x["nome"] for x in e.escolhidos()] == ["b.mp3", "c.mp3"] and raiz.checkState(0) == Qt.PartiallyChecked
+    ate(lambda: e.b_baixar.isEnabled())
+    e.reject()   # "Agora não": continua na lista e não abre de novo sozinho
+    ate(lambda: d._dialogo is None)
+    QApplication.processEvents()
+    assert janela.fila.itens == [i] and d._dialogo is None
+    d._escolher()
+    e = d._dialogo
+    e.busca.setText("rock")
+    e._marcar(True)
+    e.busca.setText("b.mp3")
+    e._marcar(False)
+    e.accept()
+    assert [(x.nome, x.dados["item"]) for x in janela.fila.itens] == [("c.mp3", "c.mp3")]
+    assert janela.fila.itens[0].pasta.replace("\\", "/").endswith("Karaoke/Rock") and not d.b_escolher.isVisibleTo(d)
+
+
+def test_atualizar_fecha_o_app_mesmo_com_a_bandeja(janela, monkeypatch):
+    from baixador.core.atualizacao import Versao
+    from baixador.telas import atualizar
+    config._dados["fechar_acao"] = "bandeja"
+    monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: True))
+    abertos, fechou = [], []
+    monkeypatch.setattr(atualizar.subprocess, "Popen", lambda cmd, **k: abertos.append(cmd))
+    monkeypatch.setattr(janela.fila, "encerrar", lambda: fechou.append(1))
+    atualizar.JanelaAtualizacao(Versao("9.0.0", "", "", "https://x/Zuvo-9.0.0-Instalador.exe"), janela)._instalar("x.exe")
+    assert abertos == [["x.exe"]] and fechou

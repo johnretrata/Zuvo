@@ -45,6 +45,8 @@ def texto_status(i, no_horario=True) -> str:
         return tr("Pronto ✓")
     if i.estado == f.ERRO:
         return tr("Erro: ") + i.erro.splitlines()[0]
+    if i.estado == f.ESCOLHER:
+        return tr("Escolha os arquivos ({n})", n=len(i.dados.get("filhos", [])))
     if i.estado == f.PAUSADO:
         return tr("Pausado") + (f" · {p:.0f}%" if (p := porcentagem(i)) else "")
     if i.quando > time.time():
@@ -101,7 +103,8 @@ class Modelo(QAbstractTableModel):
                 return PRIORIDADES[i.prioridade]
         elif papel == Qt.ForegroundRole:
             if c == STATUS:
-                return QColor({f.PRONTO: tema.OK, f.ERRO: tema.ERRO, f.PAUSADO: tema.TEXTO_SUAVE}.get(i.estado, tema.TEXTO))
+                return QColor({f.PRONTO: tema.OK, f.ERRO: tema.ERRO, f.PAUSADO: tema.TEXTO_SUAVE,
+                               f.ESCOLHER: tema.DESTAQUE}.get(i.estado, tema.TEXTO))
             if c in (TIPO, TAMANHO) or (c == PRIORIDADE and i.prioridade == f.NORMAL):
                 return QColor(tema.TEXTO_SUAVE)
             if c == PRIORIDADE:

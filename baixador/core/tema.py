@@ -104,6 +104,9 @@ QTreeWidget {{
     background: {PAINEL}; border: 1px solid {BORDA}; border-radius: 12px; outline: 0; padding: 4px;
 }}
 QTreeWidget::item {{ padding: 5px 4px; border-radius: 6px; }}
+QTreeView::indicator {{ width: 16px; height: 16px; border-radius: 4px; border: 1px solid {TEXTO_SUAVE}; background: {FUNDO}; }}
+QTreeView::indicator:checked {{ background: {DESTAQUE}; border-color: {DESTAQUE}; image: url("@marca"); }}
+QTreeView::indicator:indeterminate {{ background: #2a3a5c; border-color: {DESTAQUE}; }}
 QTreeWidget::item:selected {{ background: #2a3550; color: {TEXTO}; }}
 QHeaderView {{ background: transparent; }}
 QFrame#clipe {{ background: #1d2840; border: 1px solid {DESTAQUE}; border-radius: 10px; }}

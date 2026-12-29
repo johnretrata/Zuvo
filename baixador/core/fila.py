@@ -21,6 +21,7 @@ from .motor_torrent import TarefaTorrent, esquecer, gopeed
 from .motor_video import TarefaVideo
 
 ESPERA, BAIXANDO, PAUSADO, PRONTO, ERRO = "espera", "baixando", "pausado", "pronto", "erro"
+ESCOLHER = "escolher"        # pasta ou playlist já lida, esperando a pessoa marcar o que quer
 ALTA, NORMAL, BAIXA = 0, 1, 2
 
 
@@ -62,6 +63,7 @@ class Fila(QObject):
     lista_mudou = Signal()          # itens entraram, saíram ou mudaram de ordem
     itens_mudaram = Signal()        # andamento ou estado
     terminou = Signal(object)       # Item pronto
+    escolher = Signal(object)       # Item de pasta pronto para a pessoa escolher os arquivos
     falhou = Signal(object)         # Item com erro
     esvaziou = Signal(object)       # lista dos itens prontos desde que a fila começou a andar
 
@@ -144,6 +146,7 @@ class Fila(QObject):
         for i in itens:
             if i.id not in self.tarefas:
                 self._limpar_parciais(i)
+                i.dados.pop("filhos", None)
                 i.estado, i.erro, i.baixado, i.total, i.arquivo = ESPERA, "", 0, None, ""
         self._mudou()
         self.passo()
@@ -225,9 +228,12 @@ class Fila(QObject):
         agora = time.time()
         if not aberto:   # o horário acabou: guarda o que já veio e volta sozinho na próxima janela
             for i in self.itens:
-                if i.estado == BAIXANDO and not i.ja and i.id not in self._reiniciar:
+                if i.estado == BAIXANDO and not i.ja and not self._so_lista(i) and i.id not in self._reiniciar:
                     self._reiniciar.add(i.id)
                     self.tarefas[i.id].parar()
+        for i in [i for i in self.itens if i.estado == ESPERA and i.id not in self.tarefas and self._so_lista(i)]:
+            self._iniciar(i)   # ler a lista é rápido: não espera vaga nem horário
+            mudou = True
         vagas = config.get("simultaneos") - len(self.tarefas)
         if vagas > 0:
             prontos = [i for i in self.itens if i.estado == ESPERA and i.id not in self.tarefas
@@ -240,6 +246,10 @@ class Fila(QObject):
         if self._suja and time.monotonic() - self._salvo_em > 5:
             self.salvar()
         self._ver_se_esvaziou()
+
+    @staticmethod
+    def _so_lista(i: Item) -> bool:
+        return not i.dados and i.tipo != links.TORRENT and links.e_pasta(i.link)
 
     def _ver_se_esvaziou(self):
         if self.tarefas:
@@ -335,7 +345,10 @@ class Fila(QObject):
         elif t.resultado == "html" and i.tipo == links.DIRETO:
             i.tipo, i.estado = links.VIDEO, ESPERA   # é uma página: deixa o yt-dlp procurar o vídeo
         elif t.resultado == "expandir":
-            self._trocar_por_filhos(i, t.filhos)
+            i.estado, i.dados = ESCOLHER, {**i.dados, "filhos": t.filhos}
+            i.nome = (t.filhos[0].get("subpasta") or "").split("/")[0] or i.nome
+            self.salvar()
+            self.escolher.emit(i)
         else:
             i.estado = ERRO
             i.erro = t.erro or ("Este link não é público. Conecte a sua conta em Nuvens e tente de novo."
@@ -353,12 +366,18 @@ class Fila(QObject):
                 if parte:
                     pasta /= nome_seguro(parte, "pasta")
             novos.append(Item(f["link"], f["tipo"], f["nome"], str(pasta), base.formato, base.prioridade, base.limite,
-                              base.quando, ja=base.ja, dados=f.get("dados") or {}))
+                              base.quando, ja=base.ja, total=f.get("tamanho") or None, dados=f.get("dados") or {}))
         return novos
 
     def adicionar_filhos(self, filhos: list[dict]):
         """Arquivos escolhidos na tela Nuvens."""
         self.adicionar(self._filhos(filhos, Item("")))
+
+    def baixar_escolhidos(self, i: Item, filhos: list[dict]):
+        """Troca a pasta pelos arquivos marcados."""
+        if i in self.itens and filhos:
+            self._trocar_por_filhos(i, filhos)
+            self.passo()
 
     def _trocar_por_filhos(self, i: Item, filhos: list[dict]):
         pos = self.itens.index(i)

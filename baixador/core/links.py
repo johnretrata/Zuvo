@@ -139,3 +139,22 @@ def ler_onedrive(link: str) -> dict | None:
     if m := re.fullmatch(r"([0-9a-fA-F]{8,16})!(\w+)", alvo):
         return {"drive": m[1], "caminho": f"items/{alvo}"}
     return None
+
+
+def dropbox_pasta(link: str) -> bool:
+    return _dominio(_host(link), "dropbox.com") and bool(re.match(r"/(scl/fo|sh)/", urlsplit(link).path))
+
+
+def e_pasta(link: str) -> bool:
+    """Pasta de nuvem ou playlist, só pelo endereço: a lista de dentro pode ser lida já, sem esperar a vez na fila."""
+    try:
+        p = urlsplit(link)
+        q = parse_qs(p.query)
+    except ValueError:
+        return False
+    tipo = classificar(link)
+    if tipo == DRIVE:
+        return ler_drive(link)["pasta"]
+    if tipo == ONEDRIVE:
+        return p.path.startswith("/f/") or "/:f:/" in p.path or q.get("ithint", [""])[0].startswith("folder")
+    return dropbox_pasta(link) or e_playlist(link)

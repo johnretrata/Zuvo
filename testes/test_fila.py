@@ -174,3 +174,35 @@ def test_links():
         "https://a.com/x_(1).zip", "https://b.com/y.zip", "https://c.com/z.zip"]
     assert not links.reconhecido("https://g1.globo.com/noticia") and links.reconhecido("https://a.com/x.zip")
     assert links.ler_drive("https://drive.google.com/drive/folders/1AbCdEfGhIjKl?resourcekey=0-x")["pasta"]
+
+
+def test_pasta_espera_a_escolha(fila, site, tmp_path, monkeypatch):
+    from baixador.core import nuvens
+    from baixador.core.fila import ESCOLHER
+    from baixador.core.motor_http import Fonte
+    from baixador.core.tarefa import Expandir
+    site.arquivos["/b.txt"] = {"dados": b"oi"}
+
+    def fontes(tipo, link, dados):
+        if not dados:
+            raise Expandir([{"link": link, "nome": f"{n}.txt", "tipo": tipo, "subpasta": "Raiz/Sub", "tamanho": 2,
+                             "dados": {"item": n}} for n in "ab"])
+        return [Fonte(site.url + f"/{dados['item']}.txt")]
+    monkeypatch.setattr(nuvens, "fontes", fontes)
+    fila.no_horario = lambda: False   # a lista é lida mesmo fora do horário
+    pedidos = []
+    fila.escolher.connect(pedidos.append)
+    fila.adicionar([Item("https://1drv.ms/f/s!A", links.ONEDRIVE)])
+    ate(lambda: pedidos)
+    i, = fila.itens
+    assert i.estado == ESCOLHER and i.nome == "Raiz" and not site.pedidos
+    assert Item.de_dict(fila.banco.ler_fila()[0]).dados["filhos"] == i.dados["filhos"]   # sobrevive a fechar o app
+    fila.continuar([i])
+    fila.pausar([i])
+    assert i.estado == ESCOLHER
+    fila.baixar_escolhidos(i, i.dados["filhos"][1:])
+    b, = fila.itens
+    assert b.estado == ESPERA and b.total == 2
+    del fila.no_horario
+    ate(lambda: b.estado == PRONTO)
+    assert (tmp_path / "d" / "Raiz" / "Sub" / "b.txt").read_bytes() == b"oi"

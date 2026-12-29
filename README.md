@@ -10,6 +10,7 @@ Idealizado por <a href="https://github.com/johnretrata"><b>@johnretrata</b></a><
 - **Fila** com pausar, continuar, prioridade, ordem por arrastar e histórico com busca.
 - **Várias conexões por arquivo**, e continua de onde parou quando o site permite.
 - **Links de arquivos, vídeos** (YouTube, Instagram, TikTok e outros), **torrents e magnet**.
+- **Pastas de nuvem e playlists**: o app mostra o que tem dentro, com as subpastas, e você marca o que quer baixar.
 - **Google Drive, OneDrive e Dropbox**: links públicos sem conta. Conectando a sua conta, também links privados, pastas do Drive e os seus arquivos.
 - **Limite de velocidade** total e por item, quantidade de downloads ao mesmo tempo, horário permitido e agendamento por item.
 - Percebe **links copiados**, aceita links, atalhos, listas `.txt` e `.torrent` arrastados.

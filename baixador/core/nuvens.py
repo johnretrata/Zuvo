@@ -221,7 +221,7 @@ def _drive_pasta(alvo) -> list[dict]:
         pagina = ""
         while True:
             q = {"q": f"'{pasta_id}' in parents and trashed=false", "pageSize": 1000, "supportsAllDrives": "true",
-                 "includeItemsFromAllDrives": "true", "fields": "nextPageToken,files(id,name,mimeType,shortcutDetails)"}
+                 "includeItemsFromAllDrives": "true", "fields": "nextPageToken,files(id,name,mimeType,size,shortcutDetails)"}
             if pagina:
                 q["pageToken"] = pagina
             r = rede.pedir_json(f"{DRIVE_API}?{urlencode(q)}", h)
@@ -232,7 +232,8 @@ def _drive_pasta(alvo) -> list[dict]:
                     pendentes.append((fid, f"{caminho}/{_sem_barra(f['name'])}"))
                 elif not mime.startswith("application/vnd.google-apps.") or mime in _TIPO_GOOGLE:
                     filhos.append({"link": f"https://drive.google.com/file/d/{fid}/view", "nome": f["name"],
-                                   "tipo": links.DRIVE, "subpasta": caminho, "dados": {"id": fid, "nome": f["name"]}})
+                                   "tipo": links.DRIVE, "subpasta": caminho, "tamanho": int(f.get("size") or 0),
+                                   "dados": {"id": fid, "nome": f["name"]}})
             pagina = r.get("nextPageToken")
             if not pagina:
                 break
@@ -320,6 +321,7 @@ def _onedrive_pasta(base, cab, raiz, via, link) -> list[dict]:
                     pendentes.append((drive, i["id"], f"{caminho}/{_sem_barra(i['name'])}"))
                 elif "file" in i:
                     filhos.append({"link": link, "nome": i["name"], "tipo": links.ONEDRIVE, "subpasta": caminho,
+                                   "tamanho": i.get("size") or 0,
                                    "dados": {"item": i["id"], "drive": drive, "via": via}})
             url = r.get("@odata.nextLink")
     if not filhos:
@@ -334,11 +336,50 @@ def _dropbox(link, dados):
                     {**contas.cabecalho(links.DROPBOX), "Dropbox-API-Arg": json.dumps({"path": "/" + dados["caminho"]})},
                     dados["caminho"].rsplit("/", 1)[-1], aceita_html=True)
         return
+    conectado = contas.conectada(links.DROPBOX)
+    if dados.get("dentro"):   # arquivo de dentro de uma pasta compartilhada
+        yield Fonte("https://content.dropboxapi.com/2/sharing/get_shared_link_file",
+                    {**contas.cabecalho(links.DROPBOX),
+                     "Dropbox-API-Arg": json.dumps({"url": link, "path": dados["dentro"]})}, dados["nome"], aceita_html=True)
+        return
+    if links.dropbox_pasta(link) and not dados.get("zip"):
+        filhos = []
+        if conectado:
+            try:
+                filhos = _dropbox_pasta(link)
+            except HTTPError as e:   # a conta não conseguiu listar: ainda dá para baixar a pasta toda
+                e.close()
+        raise Expandir(filhos or [{"link": link, "nome": "Pasta inteira (.zip)", "tipo": links.DROPBOX,
+                                   "dados": {"zip": True, "sem_conta": not conectado}}])
     p = urlsplit(link)
     q = [(k, v) for k, v in parse_qsl(p.query) if k not in ("dl", "raw")] + [("dl", "1")]
     yield Fonte(urlunsplit((p.scheme, p.netloc, quote(p.path, safe="/%"), urlencode(q), "")))   # pasta vem como .zip
-    if contas.conectada(links.DROPBOX):
+    if conectado:
         yield Fonte("https://content.dropboxapi.com/2/sharing/get_shared_link_file",
                     {**contas.cabecalho(links.DROPBOX), "Dropbox-API-Arg": json.dumps({"url": link})}, aceita_html=True)
     else:
         raise _precisa_conta(links.DROPBOX)
+
+
+def _dropbox_pasta(link) -> list[dict]:
+    h = contas.cabecalho(links.DROPBOX)
+    api = "https://api.dropboxapi.com/2/"
+    raiz = _sem_barra(rede.pedir_json(api + "sharing/get_shared_link_metadata", h, {"url": link}).get("name") or "Dropbox")
+    filhos, pendentes = [], [""]
+    while pendentes and len(filhos) < LIMITE_PASTA:
+        pasta = pendentes.pop(0)
+        r = rede.pedir_json(api + "files/list_folder", h, {"path": pasta, "shared_link": {"url": link}})
+        while True:
+            for i in r.get("entries", []):
+                caminho = f"{pasta}/{i['name']}"
+                if i[".tag"] == "folder":
+                    pendentes.append(caminho)
+                elif i[".tag"] == "file":
+                    filhos.append({"link": link, "nome": i["name"], "tipo": links.DROPBOX, "subpasta": raiz + pasta,
+                                   "tamanho": i.get("size") or 0, "dados": {"dentro": caminho, "nome": i["name"]}})
+            if not r.get("has_more"):
+                break
+            r = rede.pedir_json(api + "files/list_folder/continue", h, {"cursor": r["cursor"]})
+    if not filhos:
+        raise ErroDownload("A pasta está vazia.")
+    return filhos

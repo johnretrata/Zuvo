@@ -2,10 +2,10 @@
 
 import os
 
-from PySide6.QtCore import QDateTime, Qt, Signal
+from PySide6.QtCore import QDateTime, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
+    QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
     QLabel, QMenu, QMessageBox, QPlainTextEdit, QSpinBox, QVBoxLayout,
 )
 
@@ -16,6 +16,7 @@ from ..core.formatos import velocidade
 from ..core.idioma import tr
 from ..core.motor_video import FORMATOS
 from .base import AvisoFerramentas, Tela, abrir_pasta, botao, cartao, linha, mostrar_no_explorer, rotulo
+from .escolher import Escolher
 from .tabela import PRIORIDADES, TabelaFila
 
 
@@ -91,13 +92,16 @@ class Downloads(Tela):
         self.tabela.doubleClicked.connect(lambda x: self._abrir(self.fila.itens[x.row()]))
         self.tabela.selectionModel().selectionChanged.connect(lambda *_: self._botoes())
         QShortcut(QKeySequence.Delete, self.tabela, activated=self._remover).setContext(Qt.WidgetShortcut)
+        self._perguntados, self._dialogo = set(), None
+        self.fila.escolher.connect(lambda _: self._perguntar())
+        self.b_escolher = botao(tr("Escolher arquivos"), self._escolher, primario=True)
         self.b_pausar = botao(tr("Pausar"), lambda: self.fila.pausar(self._alvo()), tr("Pausa os selecionados, ou todos."))
         self.b_continuar = botao(tr("Continuar"), lambda: self.fila.continuar(self._alvo()),
                                  tr("Continua os selecionados, ou todos os pausados."))
         self.b_remover = botao(tr("Remover"), self._remover, tr("Tira da lista. Arquivos prontos continuam na pasta."))
         self.lb_total = QLabel()
         self.lb_total.setObjectName("rotulo")
-        self.raiz.addLayout(linha(self.b_pausar, self.b_continuar, self.b_remover,
+        self.raiz.addLayout(linha(self.b_escolher, self.b_pausar, self.b_continuar, self.b_remover,
                                   botao(tr("Limpar concluídos"), self._limpar), None, self.lb_total))
         self.raiz.addWidget(self.tabela, 1)
 
@@ -208,6 +212,7 @@ class Downloads(Tela):
         self.b_pausar.setEnabled(any(i.estado in (f.ESPERA, f.BAIXANDO) for i in alvo))
         self.b_continuar.setEnabled(any(i.estado in (f.PAUSADO, f.ERRO) for i in alvo))
         self.b_remover.setEnabled(bool(self.tabela.selecionados()))
+        self.b_escolher.setVisible(any(i.estado == f.ESCOLHER for i in self.fila.itens))
         ativos = self.fila.ativos()
         espera = sum(i.estado == f.ESPERA for i in self.fila.itens)
         partes = [tr("{n} baixando", n=len(ativos)), tr("{n} na fila", n=espera)]
@@ -226,7 +231,40 @@ class Downloads(Tela):
     def _limpar(self):
         self.fila.remover([i for i in self.fila.itens if i.estado == f.PRONTO])
 
+    # ------------------------------------------------------------ pastas e playlists
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        QTimer.singleShot(0, self._perguntar)
+
+    def _perguntar(self):
+        """Abre a escolha da próxima pasta lida. Uma por vez, e só uma vez cada: depois fica o botão."""
+        if self._dialogo or not self.isVisible() or QApplication.activeModalWidget():
+            return
+        if i := next((i for i in self.fila.itens if i.estado == f.ESCOLHER and i.id not in self._perguntados), None):
+            self._abrir_escolha(i)
+
+    def _escolher(self):
+        i = next((i for i in self._alvo() + self.fila.itens if i.estado == f.ESCOLHER), None)
+        if i:
+            self._abrir_escolha(i)
+
+    def _abrir_escolha(self, i):
+        self._perguntados.add(i.id)
+        self._dialogo = d = Escolher(i, self)
+
+        def fim(ok):
+            self._dialogo = None
+            if ok:
+                self.fila.baixar_escolhidos(i, d.escolhidos())
+            d.deleteLater()
+            QTimer.singleShot(0, self._perguntar)
+        d.finished.connect(fim)
+        d.open()
+
     def _abrir(self, i):
+        if i.estado == f.ESCOLHER:
+            self._abrir_escolha(i)
+            return
         if i.estado == f.ERRO:
             QMessageBox.warning(self, tr("Erro no download"), f"{i.link[:500]}\n\n{i.erro}")
         elif i.arquivo:
@@ -244,6 +282,8 @@ class Downloads(Tela):
             a.setEnabled(bool(ligado))
             a.triggered.connect(lambda *_: funcao())
             return a
+        if f.ESCOLHER in estados:
+            acao(m, tr("Escolher arquivos…"), self._escolher)
         acao(m, tr("Baixar agora"), lambda: self.fila.continuar(itens, ja=True), estados & {f.ESPERA, f.PAUSADO, f.ERRO})
         acao(m, tr("Pausar"), lambda: self.fila.pausar(itens), estados & {f.ESPERA, f.BAIXANDO})
         acao(m, tr("Continuar"), lambda: self.fila.continuar(itens), estados & {f.PAUSADO, f.ERRO})
